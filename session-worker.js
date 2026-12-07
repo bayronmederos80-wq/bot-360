@@ -9,9 +9,7 @@ const dataDir = process.argv[3] || process.env.DATA_DIR || "/data";
 const sessionDir = join(dataDir, "sessions", phone);
 const authDir = join(sessionDir, "auth");
 const commandsFile = join(sessionDir, "custom-commands.json");
-const apiKey = process.env.OPENAI_API_KEY || "";
 const logger = pino({ level: process.env.LOG_LEVEL || "warn" });
-const histories = new Map();
 const editedImages = new Map();
 let socket;
 let reconnectTimer;
@@ -31,38 +29,19 @@ const textOf = msg => {
   const m = unwrap(msg.message);
   return (m.conversation || m.extendedTextMessage?.text || m.imageMessage?.caption || "").trim();
 };
-const responseText = data => {
-  if (data.output_text) return data.output_text;
-  for (const item of data.output || []) for (const c of item.content || []) if (c.type === "output_text") return c.text;
-  return "";
-};
-async function askAI(input, instructions = "Respondé en español rioplatense, de forma clara y segura.") {
-  if (!apiKey) throw new Error("Falta configurar OPENAI_API_KEY en Railway.");
-  const res = await fetch("https://api.openai.com/v1/responses", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: process.env.OPENAI_TEXT_MODEL || "gpt-5.4-mini", instructions, input, max_output_tokens: 700 })
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error?.message || "La IA no pudo responder.");
-  return responseText(data).trim();
+function localAssistant(input) {
+  const q=String(input||"").trim(), s=q.toLowerCase();
+  if (/\\b(hola|buenas)\\b/.test(s)) return "¡Hola! 👋 Soy BAYRON BOT 360.";
+  if (/\\b(quien sos|quién sos|que sos|qué sos)\\b/.test(s)) return "Soy BAYRON BOT 360, un asistente local sin conexión a una API externa.";
+  if (/\\bhora\\b/.test(s)) return "🕒 "+new Date().toLocaleTimeString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"});
+  if (/\\b(fecha|día de hoy)\\b/.test(s)) return "📅 "+new Date().toLocaleDateString("es-AR",{timeZone:"America/Argentina/Buenos_Aires",dateStyle:"full"});
+  const m=q.match(/^(-?\\d+(?:[.,]\\d+)?)\\s*([+*/-])\\s*(-?\\d+(?:[.,]\\d+)?)$/);
+  if(m){const a=Number(m[1].replace(",",".")),b=Number(m[3].replace(",","."));const v=m[2]==="+"?a+b:m[2]==="-"?a-b:m[2]==="*"?a*b:b===0?null:a/b;return v===null?"No se puede dividir por cero.":"🧮 Resultado: "+v;}
+  if (/\\b(gracias)\\b/.test(s)) return "¡De nada! 😄";
+  return "Soy la versión local de BAYRON BOT 360. Puedo responder saludos, hacer cuentas y decirte la hora o la fecha. Para otras preguntas necesito un servicio de IA externo.";
 }
 async function saveCommands() {
   await writeFile(commandsFile, JSON.stringify(commands, null, 2), "utf8");
-}
-async function editImage(imageBuffer, prompt) {
-  if (!apiKey) throw new Error("Falta configurar OPENAI_API_KEY en Railway.");
-  const normalized = await sharp(imageBuffer).rotate().png().toBuffer();
-  const form = new FormData();
-  form.append("model", process.env.OPENAI_IMAGE_MODEL || "gpt-image-2.6-sunburst");
-  form.append("prompt", prompt.slice(0, 3000));
-  form.append("output_format", "png");
-  form.append("image", new Blob([normalized], { type: "image/png" }), "source.png");
-  const res = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: "Bearer " + apiKey }, body: form });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error?.message || "No se pudo editar la imagen.");
-  if (!data.data?.[0]?.b64_json) throw new Error("La API no devolvió una imagen editada.");
-  return Buffer.from(data.data[0].b64_json, "base64");
 }
 async function getQuotedImage(sock, msg) {
   const m = unwrap(msg.message);
@@ -108,7 +87,7 @@ async function handleMessage(msg) {
         "✍️ *TEXTO Y CÁLCULOS*",
         ".mayus · .minus · .reverse · .say · .contar",
         ".calculadora · .sumar · .restar · .multiplicar · .dividir",
-        ".qrtexto · .traducir",
+        ".qrtexto",
         "",
         "👥 *PERFIL Y GRUPOS*",
         ".perfil · .avatar · .grupo · .link",
@@ -117,8 +96,8 @@ async function handleMessage(msg) {
         ".sticker · .s+a",
         "",
         "🧠 *INTELIGENCIA ARTIFICIAL*",
-        ".IA texto · .EDITIA instrucción (respondiendo a una imagen)",
-        ".addcmdia descripción para crear tu propio comando",
+        ".IA texto (asistente local) · .EDITIA efectos en imágenes",
+        ".addcmdia quiero .saludo que responda hola",
         "",
         "*TUS COMANDOS PERSONALIZADOS*",
         customList,
@@ -183,7 +162,7 @@ async function handleMessage(msg) {
     } else if (command === "qrtexto") {
       await reply(input ? "📌 Texto para QR: " + input + "\\n(La generación de imágenes QR todavía no está activada.)" : "Usá .qrtexto tu texto");
     } else if (command === "traducir") {
-      await reply(input ? await askAI("Traducí el siguiente texto. Conservá el sentido y respondé solo con la traducción: " + input) : "Usá .traducir texto e indicá el idioma de destino.");
+      await reply("🌐 La traducción automática no está disponible en modo local.");
     } else if (command === "perfil" || command === "avatar") {
       const who = msg.key.participant || jid;
       await reply("👤 Usuario: " + who.split("@")[0] + "\\nEl avatar no está disponible en este momento.");
@@ -211,42 +190,37 @@ async function handleMessage(msg) {
     } else if (command === "s+a") {
       await reply("🎬 La conversión .s+a todavía no está habilitada en sesiones independientes. En el bot principal sigue disponible.");
     } else if (command === "ia") {
-      if (!input) return reply("Escribí algo después de .IA para conversar.");
-      const history = histories.get(jid) || [];
-      history.push({ role: "user", content: input });
-      const answer = await askAI(history.slice(-12));
-      history.push({ role: "assistant", content: answer });
-      histories.set(jid, history.slice(-12));
-      await reply(answer.slice(0, 3500));
+      if (!input) return reply("Escribí algo después de .IA. Asistente local activo.");
+      await reply(localAssistant(input).slice(0,3500));
     } else if (command === "editia") {
-      if (!input) return reply("Escribí qué querés cambiar y respondé a la imagen original o a una editada. Ejemplo: .EDITIA mejorá la iluminación.");
-      const image = await getQuotedImage(socket, msg);
-      if (!image) return reply("Respondé directamente a una imagen con .EDITIA y tu instrucción.");
-      await reply("🎨 Estoy editando la imagen. Puede tardar un momento...");
-      const result = await editImage(image, input);
-      const sent = await socket.sendMessage(jid, { image: result, mimetype: "image/png", caption: "✨ Imagen editada. Podés responder a esta imagen con otra instrucción usando .EDITIA." }, { quoted: msg });
-      if (sent?.key?.id) editedImages.set(jid + ":" + sent.key.id, result);
-      editedImages.set(jid, result);
+      if (!input) return reply("Respondé a una imagen con .EDITIA y elegí: blanco y negro, brillo, contraste, nitidez, sepia, girar o negativo.");
+      const image=await getQuotedImage(socket,msg);
+      if(!image)return reply("Respondé directamente a una imagen con .EDITIA y tu efecto.");
+      const p=input.toLowerCase();let pipe=sharp(image).rotate();
+      if(/blanco y negro|blanco negro|gris/.test(p))pipe=pipe.grayscale();
+      else if(/brillo|ilumina/.test(p))pipe=pipe.modulate({brightness:1.25});
+      else if(/oscurece/.test(p))pipe=pipe.modulate({brightness:0.75});
+      else if(/contraste/.test(p))pipe=pipe.linear(1.2,-18);
+      else if(/nitidez|enfoca/.test(p))pipe=pipe.sharpen();
+      else if(/sepia/.test(p))pipe=pipe.tint({r:112,g:78,b:48});
+      else if(/girar|rotar/.test(p))pipe=pipe.rotate(90);
+      else if(/negativo|invertir/.test(p))pipe=pipe.negate();
+      else return reply("Efectos disponibles: blanco y negro, brillo, oscurecer, contraste, nitidez, sepia, girar o negativo.");
+      const result=await pipe.png().toBuffer();
+      const sent=await socket.sendMessage(jid,{image:result,mimetype:"image/png",caption:"✨ Efecto aplicado localmente."},{quoted:msg});
+      if(sent?.key?.id)editedImages.set(jid+":"+sent.key.id,result);editedImages.set(jid,result);
     } else if (command === "addcmdia") {
-      if (!input) return reply("Usá .addcmdia y describí el comando que querés crear. Ejemplo: .addcmdia quiero .saludo que responda hola.");
-      const specText = await askAI(
-        "Convertí esta solicitud en UN comando simple para WhatsApp. No generes código. Devolvé solo JSON válido con las claves name, description, action, response. action solo puede ser una de: reply, ai_chat, date, time, random. name debe ser minúscula, sin punto, de 2 a 18 caracteres, solo letras y números. response debe ser texto corto. No aceptes acciones administrativas, envío masivo, lectura de datos privados, ejecución de código, enlaces de descarga ni acceso a otras sesiones. Si la solicitud no es segura o no encaja, devolvé {\"error\":\"...\",\"name\":\"\",\"description\":\"\",\"action\":\"\",\"response\":\"\"}. Solicitud: " + input,
-        "Sos un generador de especificaciones JSON seguras para comandos de WhatsApp."
-      );
-      let spec;
-      try { spec = JSON.parse(specText.replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/g, "")); } catch { throw new Error("No pude interpretar la solicitud. Probá describir un comando más simple."); }
-      if (spec.error) return reply("⚠️ " + String(spec.error).slice(0, 500));
-      if (spec.name === "ia" && spec.action === "ai_chat") return reply("💬 El comando .IA ya está integrado en tu sesión. Escribí .IA seguido de lo que quieras conversar.");
-      if (!/^[a-z0-9]{2,18}$/.test(spec.name || "") || ["menu","help","ping","ia","editia","addcmdia","admin","adminbyma","code","clave","activar"].includes(spec.name) || !["reply","ai_chat","date","time","random"].includes(spec.action)) {
-        return reply("⚠️ Ese comando no se puede crear por seguridad. Probá con una función simple, como responder un texto o abrir un chat de IA.");
-      }
-      commands = commands.filter(c => c.name !== spec.name);
-      commands.push({ name: spec.name, description: String(spec.description || "Comando personal").slice(0, 100), action: spec.action, response: String(spec.response || "").slice(0, 500) });
-      await saveCommands();
-      await reply("✅ Creé ." + spec.name + " para tu sesión. Ya aparece en tu .menu y seguirá guardado después de reiniciar.\nNo tiene permisos de administrador ni acceso a otras sesiones.");
+      if(!input)return reply("Usá .addcmdia quiero .saludo que responda hola");
+      const m=input.match(/\\.([a-z0-9]{2,18})/i);if(!m)return reply("Indicá un nombre como .saludo");
+      const name=m[1].toLowerCase();if(["menu","help","ping","ia","editia","addcmdia","admin","adminbyma","code","clave","activar"].includes(name))return reply("Ese nombre está reservado.");
+      const responseMatch=input.match(/(?:responda|responder|diga|decir|conteste)\\s+(.+)$/i);
+      const response=responseMatch?responseMatch[1].trim().slice(0,500):"";
+      const action=/fecha|día/i.test(input)?"date":/hora/i.test(input)?"time":/azar|aleatorio|random/i.test(input)?"random":"reply";
+      if(action==="reply"&&!response)return reply("Decime qué debe responder: .addcmdia quiero .saludo que responda hola");
+      commands=commands.filter(x=>x.name!==name);commands.push({name,description:("Comando: "+input).slice(0,100),action,response});
+      await saveCommands();await reply("✅ Creé ."+name+". Ya aparece en .menu y queda guardado.");
     } else if (custom) {
       if (custom.action === "reply") await reply(custom.response || "¡Hola!");
-      else if (custom.action === "ai_chat") await reply(await askAI(input || custom.response || "Hola"));
       else if (custom.action === "date") await reply(new Date().toLocaleDateString("es-AR", { dateStyle: "full" }));
       else if (custom.action === "time") await reply(new Date().toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" }));
       else if (custom.action === "random") await reply(custom.response || "🎲 " + Math.floor(Math.random() * 100));
@@ -261,7 +235,7 @@ async function start() {
   await mkdir(sessionDir, { recursive: true });
   try {
     const saved = JSON.parse(await readFile(commandsFile, "utf8"));
-    commands = Array.isArray(saved) ? saved.filter(c => c && /^[a-z0-9]{2,18}$/.test(c.name) && ["reply","ai_chat","date","time","random"].includes(c.action)) : [];
+    commands = Array.isArray(saved) ? saved.filter(c => c && /^[a-z0-9]{2,18}$/.test(c.name) && ["reply","date","time","random"].includes(c.action)) : [];
   } catch { commands = []; }
   const { state, saveCreds } = await useMultiFileAuthState(authDir);
   const { version } = await fetchLatestBaileysVersion();
