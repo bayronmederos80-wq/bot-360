@@ -316,6 +316,16 @@ async function startBot() {
           await reply("🔊 ¡Sticker con sonido enviado! Tocá el ícono de audio para escucharlo.");
 
         } else if (command === "code") {
+          // El código de vinculación de WhatsApp solo se entrega al administrador.
+          // Nunca se comparte con otros usuarios porque permite vincular un dispositivo.
+          if (admin) {
+            if (currentPairingCode && !state.creds.registered) {
+              await reply("🔐 *Código de vinculación de BAYRON BOT:*\\n\\n*" + currentPairingCode + "*\\n\\nIngresalo en WhatsApp > Dispositivos vinculados > Vincular con número de teléfono. No lo compartas.");
+            } else {
+              await reply("⏳ No hay un código de vinculación activo en este momento. Se genera cuando WhatsApp inicia el proceso de vinculación.");
+            }
+            continue;
+          }
           const now = Date.now();
           for (const [pendingCode, data] of Object.entries(accessState.pending)) {
             if (!data || data.expiresAt <= now) delete accessState.pending[pendingCode];
