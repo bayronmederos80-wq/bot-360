@@ -19,6 +19,7 @@ const fmt = n => Math.floor(n || 0).toLocaleString("es-AR");
 const wait = ms => Math.max(0, ms - now());
 const timeText = ms => { const m=Math.ceil(ms/60000); return m>=60 ? Math.floor(m/60)+" h "+(m%60)+" min" : m+" min"; };
 const clean = s => String(s || "").trim().toLowerCase();
+const stableId = value => String(value || "").replace(/:\d+(?=@)/, "").trim().toLowerCase();
 const initial = () => ({ coins: 500, bank: 0, xp: 0, level: 1, job: "aprendiz", inventory: {}, business: 0, businessAt: 0, house: 0, streak: 0, dailyAt: 0, weeklyAt: 0, workAt: 0, actions: {}, farm: null, missionsDone: [], counters: {}, createdAt: now() });
 const jobsText = () => Object.entries(JOBS).map(([k,v]) => "• "+k+" — $"+fmt(v.pay)+" por turno").join("\n");
 const shopText = () => Object.entries(ITEMS).map(([k,v]) => "• "+k+" — $"+fmt(v.price)+" (venta $"+fmt(v.sell)+")").join("\n");
@@ -53,7 +54,7 @@ export async function handleEconomy({command,input,userId,storageFile,reply}) {
  if(!ECONOMY_COMMANDS.includes(command)) return false;
  if(!userId || !storageFile) { await reply("⚠️ No pude identificar tu perfil económico."); return true; }
  await withLock(storageFile,async()=>{
-  const db=await load(storageFile), p=ensure(db,String(userId)), a=clean(input), parts=a.split(/\s+/).filter(Boolean), n=Number(parts[0]), item=parts[0], qty=Math.max(1,Math.min(99,Number(parts[1])||1));
+  const db=await load(storageFile), p=ensure(db,stableId(userId)), a=clean(input), parts=a.split(/\s+/).filter(Boolean), n=Number(parts[0]), item=parts[0], qty=Math.max(1,Math.min(99,Number(parts[1])||1));
   const answer=async s=>reply(s);
   const cost=(amount)=>p.coins>=amount;
   const pay=(amount)=>{p.coins-=amount;};
