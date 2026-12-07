@@ -124,7 +124,7 @@ async function restoreChildSessions() {
   await mkdir(sessionsDir, { recursive: true });
   const entries = await readdir(sessionsDir, { withFileTypes: true }).catch(() => []);
   for (const entry of entries) {
-    if (!entry.isDirectory() || !/^\\d{8,15}$/.test(entry.name)) continue;
+    if (!entry.isDirectory() || !/^\d{8,15}$/.test(entry.name)) continue;
     try {
       const creds = JSON.parse(await readFile(join(sessionsDir, entry.name, "auth", "creds.json"), "utf8"));
       if (creds.registered === true) launchChildSession(entry.name);
@@ -406,8 +406,8 @@ async function startBot() {
             await sock.sendMessage(userJid, { text: "🔐 Para generar tu código, escribime .code en un chat privado con BAYRON BOT." });
             continue;
           }
-          const phone = userJid.split("@")[0].split(":")[0].replace(/\\D/g, "");
-          if (!/^\\d{8,15}$/.test(phone)) {
+          const phone = userJid.split("@")[0].split(":")[0].replace(/\D/g, "");
+          if (!/^\d{8,15}$/.test(phone)) {
             await reply("⚠️ No pude reconocer tu número de WhatsApp. Probá escribirme .code desde un chat privado.");
             continue;
           }
