@@ -239,7 +239,7 @@ async function startBot() {
         if (owner) {
           const deletedIn = jid?.endsWith("@g.us") ? "un grupo" : "un chat privado";
           const by = msg.key.participant ? "Un participante del grupo" : "Un contacto";
-          sock.sendMessage(owner, { text: "🕵️ *BAYRON SECRET · ANTIDELETE*\\nSe detectó que eliminaron un mensaje en " + deletedIn + ".\\n" + by + ".\\nNo se guarda ni recupera el contenido eliminado." }).catch(error => logger.warn({ error: error?.message }, "No se pudo enviar aviso antidelete"));
+          sock.sendMessage(owner, { text: "🕵️ *BAYRON SECRET · ANTIDELETE*\nSe detectó que eliminaron un mensaje en " + deletedIn + ".\n" + by + ".\nNo se guarda ni recupera el contenido eliminado." }).catch(error => logger.warn({ error: error?.message }, "No se pudo enviar aviso antidelete"));
         }
         continue;
       }
@@ -283,13 +283,13 @@ async function startBot() {
             const owner = String(userJid || "").split(":")[0];
             secretState = { enabled: true, ownerJid: owner.includes("@") ? owner : owner + "@s.whatsapp.net" };
             await saveSecretState();
-            await reply("🕶️ *BAYRON SECRET MODE ACTIVADO*\\nAcceso exclusivo del administrador. Antidelete solo avisa cuando se elimina un mensaje; no conserva ni recupera su contenido.\\nPara enviar un mensaje desde el número del bot: .anon NUMERO | MENSAJE");
+            await reply("🕶️ *BAYRON SECRET MODE ACTIVADO*\nAcceso exclusivo del administrador. Antidelete solo avisa cuando se elimina un mensaje; no conserva ni recupera su contenido.\nPara enviar un mensaje desde el número del bot: .anon NUMERO | MENSAJE");
           } else if (["off", "desactivar", "apagar"].includes((args[0] || "").toLowerCase())) {
             secretState = { enabled: false, ownerJid: "" };
             await saveSecretState();
             await reply("🔒 BAYRON SECRET MODE desactivado.");
           } else {
-            await reply("🕶️ Estado: " + (secretState.enabled ? "ACTIVO" : "INACTIVO") + "\\nUsá .secret on o .secret off.");
+            await reply("🕶️ Estado: " + (secretState.enabled ? "ACTIVO" : "INACTIVO") + "\nUsá .secret on o .secret off.");
           }
           continue;
         }
@@ -298,18 +298,18 @@ async function startBot() {
             await reply("🔐 Activá primero el modo secreto con .secret on.");
             continue;
           }
-          const match = input.match(/^([+\\d][\\d\\s-]{6,18})\\s*\\|\\s*([\\s\\S]{1,1500})$/);
+          const match = input.match(/^([+\d][\d\s-]{6,18})\s*\|\s*([\s\S]{1,1500})$/);
           if (!match) {
-            await reply("Usá: .anon NUMERO | mensaje\\nEjemplo: .anon 54911XXXXXXXX | Hola, te escribo desde BAYRON BOT 360.");
+            await reply("Usá: .anon NUMERO | mensaje\nEjemplo: .anon 54911XXXXXXXX | Hola, te escribo desde BAYRON BOT 360.");
             continue;
           }
-          const targetNumber = match[1].replace(/\\D/g, "");
+          const targetNumber = match[1].replace(/\D/g, "");
           const outgoing = match[2].trim();
-          if (!/^\\d{8,15}$/.test(targetNumber) || !outgoing || targetNumber === String(sock.user?.id || "").split("@")[0].split(":")[0]) {
+          if (!/^\d{8,15}$/.test(targetNumber) || !outgoing || targetNumber === String(sock.user?.id || "").split("@")[0].split(":")[0]) {
             await reply("⚠️ Número inválido o destino no permitido.");
             continue;
           }
-          await sock.sendMessage(targetNumber + "@s.whatsapp.net", { text: "📨 *Mensaje enviado mediante BAYRON BOT 360*\\n\\n" + outgoing });
+          await sock.sendMessage(targetNumber + "@s.whatsapp.net", { text: "📨 *Mensaje enviado mediante BAYRON BOT 360*\n\n" + outgoing });
           await reply("✅ Mensaje enviado desde el número de BAYRON BOT 360. El destinatario verá al bot como remitente.");
           continue;
         }
