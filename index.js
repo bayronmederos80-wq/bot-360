@@ -22,10 +22,12 @@ const pairingNumber = (process.env.PAIRING_NUMBER || "").replace(/\D/g, "");
 const dataDir = process.env.DATA_DIR || "/data";
 const accessFile = join(dataDir, "bot-access.json");
 const adminAuthFile = join(dataDir, "admin-authorized.json");
+const secretStateFile = join(dataDir, "secret-mode.json");
 const adminKey = process.env.ADMIN_KEY || "";
 const sessionsDir = join(dataDir, "sessions");
 const childSessions = new Map();
 let adminAuthorized = [];
+let secretState = { enabled: false, ownerJid: "" };
 let accessState = { authorized: [], pending: {} };
 let sock;
 
@@ -184,6 +186,11 @@ async function startBot() {
     adminAuthorized = Array.isArray(savedAdmins.authorized) ? savedAdmins.authorized : [];
   } catch { adminAuthorized = []; }
   const saveAdminAuth = async () => writeFile(adminAuthFile, JSON.stringify({ authorized: adminAuthorized }, null, 2), "utf8");
+  try {
+    const savedSecret = JSON.parse(await readFile(secretStateFile, "utf8"));
+    secretState = { enabled: savedSecret.enabled === true, ownerJid: typeof savedSecret.ownerJid === "string" ? savedSecret.ownerJid : "" };
+  } catch { secretState = { enabled: false, ownerJid: "" }; }
+  const saveSecretState = async () => writeFile(secretStateFile, JSON.stringify(secretState, null, 2), "utf8");
   const { version } = await fetchLatestBaileysVersion();
   sock = makeWASocket({
     version, auth: state, logger, printQRInTerminal: false,
@@ -226,6 +233,16 @@ async function startBot() {
     for (const msg of messages) {
       if (!msg.message) continue;
       const jid = msg.key.remoteJid;
+      const protocol = msg.message.protocolMessage;
+      if (secretState.enabled && protocol && (protocol.type === 0 || String(protocol.type).toUpperCase().includes("REVOKE"))) {
+        const owner = secretState.ownerJid;
+        if (owner) {
+          const deletedIn = jid?.endsWith("@g.us") ? "un grupo" : "un chat privado";
+          const by = msg.key.participant ? "Un participante del grupo" : "Un contacto";
+          sock.sendMessage(owner, { text: "🕵️ *BAYRON SECRET · ANTIDELETE*\\nSe detectó que eliminaron un mensaje en " + deletedIn + ".\\n" + by + ".\\nNo se guarda ni recupera el contenido eliminado." }).catch(error => logger.warn({ error: error?.message }, "No se pudo enviar aviso antidelete"));
+        }
+        continue;
+      }
       if (!jid || jid === "status@broadcast" || jid === "broadcast") continue;
       const text = getText(msg);
       const userJid = msg.key.participant || (msg.key.fromMe ? sock.user?.id : jid) || jid;
@@ -253,12 +270,49 @@ async function startBot() {
           }
           continue;
         }
-        const adminCommands = ["adminbyma", "qr"];
+        const adminCommands = ["adminbyma", "qr", "secret", "anon"];
         if (adminCommands.includes(command) && !adminUnlocked) {
           await reply("🔐 *Zona de administración protegida*\nPara desbloquearla, escribí:\n.clave TU_PALABRA_CLAVE");
           continue;
         }
         const isAuthorized = admin || accessState.authorized.includes(userJid);
+        if (command === "secret") {
+          if (!adminUnlocked) {
+            await reply("🔐 Función privada. Desbloqueá primero con .clave.");
+          } else if (["on", "activar", "encender"].includes((args[0] || "").toLowerCase())) {
+            const owner = String(userJid || "").split(":")[0];
+            secretState = { enabled: true, ownerJid: owner.includes("@") ? owner : owner + "@s.whatsapp.net" };
+            await saveSecretState();
+            await reply("🕶️ *BAYRON SECRET MODE ACTIVADO*\\nAcceso exclusivo del administrador. Antidelete solo avisa cuando se elimina un mensaje; no conserva ni recupera su contenido.\\nPara enviar un mensaje desde el número del bot: .anon NUMERO | MENSAJE");
+          } else if (["off", "desactivar", "apagar"].includes((args[0] || "").toLowerCase())) {
+            secretState = { enabled: false, ownerJid: "" };
+            await saveSecretState();
+            await reply("🔒 BAYRON SECRET MODE desactivado.");
+          } else {
+            await reply("🕶️ Estado: " + (secretState.enabled ? "ACTIVO" : "INACTIVO") + "\\nUsá .secret on o .secret off.");
+          }
+          continue;
+        }
+        if (command === "anon") {
+          if (!adminUnlocked || !secretState.enabled) {
+            await reply("🔐 Activá primero el modo secreto con .secret on.");
+            continue;
+          }
+          const match = input.match(/^([+\\d][\\d\\s-]{6,18})\\s*\\|\\s*([\\s\\S]{1,1500})$/);
+          if (!match) {
+            await reply("Usá: .anon NUMERO | mensaje\\nEjemplo: .anon 54911XXXXXXXX | Hola, te escribo desde BAYRON BOT 360.");
+            continue;
+          }
+          const targetNumber = match[1].replace(/\\D/g, "");
+          const outgoing = match[2].trim();
+          if (!/^\\d{8,15}$/.test(targetNumber) || !outgoing || targetNumber === String(sock.user?.id || "").split("@")[0].split(":")[0]) {
+            await reply("⚠️ Número inválido o destino no permitido.");
+            continue;
+          }
+          await sock.sendMessage(targetNumber + "@s.whatsapp.net", { text: "📨 *Mensaje enviado mediante BAYRON BOT 360*\\n\\n" + outgoing });
+          await reply("✅ Mensaje enviado desde el número de BAYRON BOT 360. El destinatario verá al bot como remitente.");
+          continue;
+        }
         if (!isAuthorized && !["code", "activar", "menu", "help", "ayuda"].includes(command)) {
           await reply("🔐 Para usar BAYRON BOT primero escribí .code y después .activar seguido del código de 8 dígitos. También podés pedirle a alguien con acceso que te comparta un código.");
           continue;
