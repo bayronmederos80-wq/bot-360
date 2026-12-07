@@ -172,14 +172,17 @@ async function startBot() {
   await mkdir(dataDir, { recursive: true });
   const authDir = join(dataDir, "wa_auth");
   const resetMarker = join(dataDir, "wa_auth_reset_done");
-  if (process.env.RESET_WA_SESSION === "1") {
+  const resetOnceMarker = join(dataDir, "wa_auth_reset_once_done");
+  const resetRequested = process.env.RESET_WA_SESSION_ONCE === "1";
+  const activeResetMarker = resetRequested ? resetOnceMarker : resetMarker;
+  if (process.env.RESET_WA_SESSION === "1" || resetRequested) {
     let alreadyReset = false;
-    try { await readFile(resetMarker, "utf8"); alreadyReset = true; } catch {}
+    try { await readFile(activeResetMarker, "utf8"); alreadyReset = true; } catch {}
     if (!alreadyReset) {
       try { await cp(authDir, join(dataDir, "wa_auth_backup_" + Date.now()), { recursive: true }); } catch {}
       await rm(authDir, { recursive: true, force: true });
-      await writeFile(resetMarker, new Date().toISOString(), "utf8");
-      logger.warn("Sesión anterior respaldada y reiniciada; se requiere vincular WhatsApp nuevamente.");
+      await writeFile(activeResetMarker, new Date().toISOString(), "utf8");
+      logger.warn("Sesión principal respaldada y reiniciada; las sesiones independientes permanecen intactas.");
     }
   }
   const { state, saveCreds } = await useMultiFileAuthState(authDir);
