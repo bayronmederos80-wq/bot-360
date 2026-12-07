@@ -261,6 +261,10 @@ async function startBot() {
           "🎨 *MULTIMEDIA*",
           ".sticker · .s+a",
           "",
+          "🧠 *INTELIGENCIA ARTIFICIAL*",
+          "En tu sesión independiente: .IA · .EDITIA · .addcmdia",
+          "Escribí .code para vincular tu WhatsApp y usar esas funciones.",
+          "",
           "🔐 *ACCESO*",
           ".code · .activar CÓDIGO",
           ".clave PALABRA_CLAVE — desbloquear ADMIN",
@@ -271,12 +275,12 @@ async function startBot() {
           "💡 Escribí .ayuda COMANDO para ver detalles"
         ].join("\n");
         if (command === "menu" || command === "help") {
-          await reply("🤖 Iniciando BAYRON BOT... ▰▱▱");
+          await reply("╔══════════════════════╗\n║      B A Y R O N      ║\n║         B O T         ║\n╚══════════════════════╝\n\n◉ INICIANDO SISTEMA...");
+          await new Promise(resolve => setTimeout(resolve, 450));
+          await reply("✦ CARGANDO MÓDULOS  ▰▰▱\n✦ PREPARANDO COMANDOS ▰▰▰");
+          await new Promise(resolve => setTimeout(resolve, 450));
+          await reply("╔══════════════════════════╗\n║   🚀 BAYRON BOT ACTIVO   ║\n╚══════════════════════════╝\n✨ MENÚ DESPLEGADO");
           await new Promise(resolve => setTimeout(resolve, 300));
-          await reply("✨ Preparando comandos... ▰▰▱");
-          await new Promise(resolve => setTimeout(resolve, 300));
-          await reply("🚀 BAYRON BOT listo ▰▰▰");
-          await new Promise(resolve => setTimeout(resolve, 250));
           await reply(menu);
         } else if (command === "ayuda") {
           const help = {
