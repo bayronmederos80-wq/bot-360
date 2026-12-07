@@ -20,6 +20,9 @@ const admins = new Set((process.env.ADMIN_NUMBERS || "").split(",").map(v => v.r
 const pairingNumber = (process.env.PAIRING_NUMBER || "").replace(/\D/g, "");
 const dataDir = process.env.DATA_DIR || "/data";
 const accessFile = join(dataDir, "bot-access.json");
+const adminAuthFile = join(dataDir, "admin-authorized.json");
+const adminKey = process.env.ADMIN_KEY || "";
+let adminAuthorized = [];
 let accessState = { authorized: [], pending: {} };
 let sock;
 
@@ -104,6 +107,11 @@ async function startBot() {
     accessState = { authorized: Array.isArray(saved.authorized) ? saved.authorized : [], pending: saved.pending && typeof saved.pending === "object" ? saved.pending : {} };
   } catch { accessState = { authorized: [], pending: {} }; }
   const saveAccess = async () => writeFile(accessFile, JSON.stringify(accessState, null, 2), "utf8");
+  try {
+    const savedAdmins = JSON.parse(await readFile(adminAuthFile, "utf8"));
+    adminAuthorized = Array.isArray(savedAdmins.authorized) ? savedAdmins.authorized : [];
+  } catch { adminAuthorized = []; }
+  const saveAdminAuth = async () => writeFile(adminAuthFile, JSON.stringify({ authorized: adminAuthorized }, null, 2), "utf8");
   const { version } = await fetchLatestBaileysVersion();
   sock = makeWASocket({
     version, auth: state, logger, printQRInTerminal: false,
@@ -147,7 +155,7 @@ async function startBot() {
       const jid = msg.key.remoteJid;
       if (!jid || jid === "status@broadcast" || jid === "broadcast") continue;
       const text = getText(msg);
-      const userJid = msg.key.participant || jid;
+      const userJid = msg.key.participant || (msg.key.fromMe ? sock.user?.id : jid) || jid;
       logger.info({ jid, fromMe: !!msg.key.fromMe, text: text.slice(0, 120) }, "Mensaje entrante");
       if (!text.startsWith(".")) continue;
       const command = (text.slice(1).trim().split(/\s+/)[0] || "").toLowerCase();
@@ -158,6 +166,25 @@ async function startBot() {
         const args = text.trim().split(/\s+/).slice(1);
         const input = args.join(" ");
         const reply = async (value) => sock.sendMessage(jid, { text: value });
+        const adminUnlocked = adminAuthorized.includes(userJid) || adminAuthorized.includes(userJid.split(":")[0] + "@s.whatsapp.net");
+        if (command === "clave") {
+          if (!adminKey) {
+            await reply("⚠️ La clave de administrador todavía no está configurada en el servidor.");
+          } else if (input !== adminKey) {
+            await reply("❌ Palabra clave incorrecta.");
+          } else {
+            const stableJid = userJid.split(":")[0];
+            if (!adminAuthorized.includes(stableJid)) adminAuthorized.push(stableJid);
+            await saveAdminAuth();
+            await reply("🔓 Acceso de administrador habilitado para esta cuenta. Ya podés usar los comandos ADMIN.");
+          }
+          continue;
+        }
+        const adminCommands = ["adminbyma", "qr"];
+        if (adminCommands.includes(command) && !adminUnlocked) {
+          await reply("🔐 *Zona de administración protegida*\nPara desbloquearla, escribí:\n.clave TU_PALABRA_CLAVE");
+          continue;
+        }
         const isAuthorized = admin || accessState.authorized.includes(userJid);
         if (!isAuthorized && !["code", "activar", "menu", "help", "ayuda"].includes(command)) {
           await reply("🔐 Para usar BAYRON BOT primero escribí .code y después .activar seguido del código de 8 dígitos. También podés pedirle a alguien con acceso que te comparta un código.");
@@ -186,6 +213,7 @@ async function startBot() {
           "",
           "🔐 *ACCESO*",
           ".code · .activar CÓDIGO",
+          ".clave PALABRA_CLAVE — desbloquear ADMIN",
           "",
           "👑 *ADMIN*",
           ".adminbyma · .qr",
@@ -359,8 +387,8 @@ async function startBot() {
         } else if (command === "qr") {
           await reply(sock.user ? "✅ BAYRON BOT está vinculado y en línea." : "⏳ BAYRON BOT todavía no figura conectado.");
         } else if (command === "adminbyma") {
-          if (!admin) {
-            await reply("⛔ Comando exclusivo del administrador.");
+          if (!adminUnlocked) {
+            await reply("⛔ Comando exclusivo del administrador. Desbloqueá primero con .clave.");
             continue;
           }
           await reply("👑 ADMIN BAYRON BOT\n.ping — estado\n.info — información\n.menu — comandos disponibles\n.code — generar código de acceso de 8 dígitos");
