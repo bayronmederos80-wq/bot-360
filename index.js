@@ -9,7 +9,7 @@ import qrcode from "qrcode-terminal";
 import sharp from "sharp";
 import ffmpegPath from "ffmpeg-static";
 import { spawn } from "node:child_process";
-import { mkdtemp, writeFile, readFile, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomInt } from "node:crypto";
@@ -18,7 +18,8 @@ import { sendSoundSticker } from "./sound-sticker.js";
 const logger = pino({ level: process.env.LOG_LEVEL || "info" });
 const admins = new Set((process.env.ADMIN_NUMBERS || "").split(",").map(v => v.replace(/\D/g, "")).filter(Boolean));
 const pairingNumber = (process.env.PAIRING_NUMBER || "").replace(/\D/g, "");
-const accessFile = "./bot-access.json";
+const dataDir = process.env.DATA_DIR || "/data";
+const accessFile = join(dataDir, "bot-access.json");
 let accessState = { authorized: [], pending: {} };
 let sock;
 
@@ -84,7 +85,8 @@ async function convertVideoToSoundSticker(videoBuffer) {
 }
 
 async function startBot() {
-  const { state, saveCreds } = await useMultiFileAuthState("./wa_auth");
+  await mkdir(dataDir, { recursive: true });
+  const { state, saveCreds } = await useMultiFileAuthState(join(dataDir, "wa_auth"));
   try {
     const saved = JSON.parse(await readFile(accessFile, "utf8"));
     accessState = { authorized: Array.isArray(saved.authorized) ? saved.authorized : [], pending: saved.pending && typeof saved.pending === "object" ? saved.pending : {} };
