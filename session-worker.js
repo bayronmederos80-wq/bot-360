@@ -121,6 +121,7 @@ async function handleMessage(msg) {
       let spec;
       try { spec = JSON.parse(specText.replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/g, "")); } catch { throw new Error("No pude interpretar la solicitud. Probá describir un comando más simple."); }
       if (spec.error) return reply("⚠️ " + String(spec.error).slice(0, 500));
+      if (spec.name === "ia" && spec.action === "ai_chat") return reply("💬 El comando .IA ya está integrado en tu sesión. Escribí .IA seguido de lo que quieras conversar.");
       if (!/^[a-z0-9]{2,18}$/.test(spec.name || "") || ["menu","help","ping","ia","editia","addcmdia","admin","adminbyma","code","clave","activar"].includes(spec.name) || !["reply","ai_chat","date","time","random"].includes(spec.action)) {
         return reply("⚠️ Ese comando no se puede crear por seguridad. Probá con una función simple, como responder un texto o abrir un chat de IA.");
       }
