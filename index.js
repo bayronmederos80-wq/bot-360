@@ -1,7 +1,8 @@
 import makeWASocket, {
   DisconnectReason,
   fetchLatestBaileysVersion,
-  useMultiFileAuthState
+  useMultiFileAuthState,
+  downloadMediaMessage
 } from "@whiskeysockets/baileys";
 import pino from "pino";
 import qrcode from "qrcode-terminal";
@@ -56,7 +57,7 @@ async function startBot() {
   });
 
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
-    if (type !== "notify") return;
+    if (type !== "notify" && type !== "append") return;
     for (const msg of messages) {
       if (!msg.message) continue;
       const jid = msg.key.remoteJid;
@@ -65,6 +66,7 @@ async function startBot() {
       if (!text.startsWith(".")) continue;
       const command = (text.slice(1).trim().split(/\s+/)[0] || "").toLowerCase();
       const admin = isAdmin(msg.key.participant || jid);
+      if (msg.key.fromMe && !admin) continue;
 
       try {
         if (command === "menu" || command === "help") {
@@ -93,7 +95,7 @@ async function startBot() {
             key: { remoteJid: jid, id: msg.message.extendedTextMessage.contextInfo.stanzaId },
             message: quoted
           };
-          const buffer = await sock.downloadMediaMessage(source, "buffer", {}, { logger, reuploadRequest: sock.updateMediaMessage });
+          const buffer = await downloadMediaMessage(source, "buffer", {}, { logger, reuploadRequest: sock.updateMediaMessage });
           const webp = await sharp(buffer)
             .resize(512, 512, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
             .webp({ quality: 82 }).toBuffer();
