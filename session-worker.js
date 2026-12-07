@@ -3,12 +3,14 @@ import pino from "pino";
 import sharp from "sharp";
 import { mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { handleEconomy, ECONOMY_COMMANDS } from "./economy.js";
 
 const phone = (process.argv[2] || "").replace(/\D/g, "");
 const dataDir = process.argv[3] || process.env.DATA_DIR || "/data";
 const sessionDir = join(dataDir, "sessions", phone);
 const authDir = join(sessionDir, "auth");
 const commandsFile = join(sessionDir, "custom-commands.json");
+const economyFile = join(sessionDir, "economy.json");
 const logger = pino({ level: process.env.LOG_LEVEL || "warn" });
 const editedImages = new Map();
 let socket;
@@ -69,7 +71,10 @@ async function handleMessage(msg) {
   const reply = value => socket.sendMessage(jid, { text: value }, { quoted: msg });
   const custom = commands.find(c => c.name === command);
   try {
-    if (command === "menu" || command === "help" || command === "ayuda") {
+    if (ECONOMY_COMMANDS.includes(command)) {
+      const economyUser = msg.key.fromMe ? (socket.user?.id || jid) : (msg.key.participant || jid);
+      await handleEconomy({ command, input, userId: economyUser, storageFile: economyFile, reply });
+    } else if (command === "menu" || command === "help" || command === "ayuda") {
       const customList = commands.length ? commands.map(c => "." + c.name + " — " + c.description).join("\n") : "Todavía no creaste comandos.";
       const menu = [
         "╔══════════════════════╗",
@@ -79,6 +84,16 @@ async function handleMessage(msg) {
         "⚡ *COMANDOS GENERALES*",
         ".menu · .ayuda · .ping · .info",
         ".hora · .fecha",
+        "",
+        "💰 *ECONOMÍA DEL JUEGO (45 COMANDOS)*",
+        ".economia · .perfileco · .saldo · .diario · .semanal · .trabajar",
+        ".empleos · .empleo · .negocio · .comprarnegocio · .cobrar · .tienda",
+        ".comprar · .vender · .mochila · .usar · .depositar · .retirar",
+        ".transferir · .ricos · .rango · .estadisticas · .misiones · .mision",
+        ".reclamar · .logros · .pescar · .minar · .recolectar · .plantar",
+        ".cosechar · .cocinar · .fabricar · .recetas · .mercado · .precio",
+        ".banco · .mejorar · .casa · .viajar · .explorar · .regalo",
+        ".donar · .pagar · .sueldo",
         "",
         "🎲 *DIVERSIÓN*",
         ".dado · .moneda · .8ball",
