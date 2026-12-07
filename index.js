@@ -410,12 +410,21 @@ async function startBot() {
             await sock.sendMessage(userJid, { text: "🔐 Para generar tu código, escribime .code en un chat privado con BAYRON BOT." });
             continue;
           }
-          const phone = userJid.split("@")[0].split(":")[0].replace(/\D/g, "");
-          if (!/^\d{8,15}$/.test(phone)) {
-            await reply("⚠️ No pude reconocer tu número de WhatsApp. Probá escribirme .code desde un chat privado.");
+          // Prefer the real phone-number JID supplied by WhatsApp; @lid is NOT a phone number.
+          let phoneJid = msg.key.remoteJidAlt || msg.key.senderPn || "";
+          if (!phoneJid && userJid.endsWith("@lid")) {
+            try {
+              phoneJid = await sock.signalRepository?.lidMapping?.getPNForLID(userJid) || "";
+            } catch {}
+          }
+          // If WhatsApp did not provide a mapping, allow the account holder to enter their own number.
+          const suppliedPhone = (args[0] || "").replace(/\D/g, "");
+          const phone = suppliedPhone || String(phoneJid).split("@")[0].split(":")[0].replace(/\D/g, "");
+          if (!/^\d{8,15}$/.test(phone) || (!suppliedPhone && userJid.endsWith("@lid") && !phoneJid)) {
+            await reply("⚠️ WhatsApp ocultó tu número con un identificador interno. Para generar el código correcto, escribí .code seguido de TU número completo con código de país, solo si es tu propia cuenta. Ejemplo: .code 54911XXXXXXXX. No uses el número de otra persona.");
             continue;
           }
-          await reply("⏳ Estoy preparando una sesión independiente para tu número. Enseguida te envío el código oficial de vinculación de WhatsApp.");
+          await reply("⏳ Estoy preparando una sesión independiente para el número indicado. Enseguida te envío el código oficial de vinculación de WhatsApp.");
           launchChildSession(phone, jid);
         } else if (command === "activar") {
           const code = (args[0] || "").replace(/\D/g, "");
