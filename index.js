@@ -12,11 +12,14 @@ import { spawn } from "node:child_process";
 import { mkdtemp, writeFile, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { randomInt } from "node:crypto";
 import { sendSoundSticker } from "./sound-sticker.js";
 
 const logger = pino({ level: process.env.LOG_LEVEL || "info" });
 const admins = new Set((process.env.ADMIN_NUMBERS || "").split(",").map(v => v.replace(/\D/g, "")).filter(Boolean));
 const pairingNumber = (process.env.PAIRING_NUMBER || "").replace(/\D/g, "");
+const accessFile = "./auth_info/bot-access.json";
+let accessState = { authorized: [], pending: {} };
 let sock;
 
 const isAdmin = (jid = "") => admins.has(jid.split("@")[0].split(":")[0].replace(/\D/g, ""));
@@ -82,6 +85,11 @@ async function convertVideoToSoundSticker(videoBuffer) {
 
 async function startBot() {
   const { state, saveCreds } = await useMultiFileAuthState("./auth_info");
+  try {
+    const saved = JSON.parse(await readFile(accessFile, "utf8"));
+    accessState = { authorized: Array.isArray(saved.authorized) ? saved.authorized : [], pending: saved.pending && typeof saved.pending === "object" ? saved.pending : {} };
+  } catch { accessState = { authorized: [], pending: {} }; }
+  const saveAccess = async () => writeFile(accessFile, JSON.stringify(accessState, null, 2), "utf8");
   const { version } = await fetchLatestBaileysVersion();
   sock = makeWASocket({
     version, auth: state, logger, printQRInTerminal: false,
@@ -125,16 +133,22 @@ async function startBot() {
       const jid = msg.key.remoteJid;
       if (!jid || jid === "status@broadcast" || jid === "broadcast") continue;
       const text = getText(msg);
+      const userJid = msg.key.participant || jid;
       logger.info({ jid, fromMe: !!msg.key.fromMe, text: text.slice(0, 120) }, "Mensaje entrante");
       if (!text.startsWith(".")) continue;
       const command = (text.slice(1).trim().split(/\s+/)[0] || "").toLowerCase();
       // Un mensaje enviado por el propio titular desde su cuenta es una orden de administrador.
-      const admin = !!msg.key.fromMe || isAdmin(msg.key.participant || jid);
+      const admin = !!msg.key.fromMe || isAdmin(userJid);
 
       try {
         const args = text.trim().split(/\s+/).slice(1);
         const input = args.join(" ");
         const reply = async (value) => sock.sendMessage(jid, { text: value });
+        const isAuthorized = admin || accessState.authorized.includes(userJid);
+        if (!isAuthorized && !["code", "activar", "menu", "help", "ayuda"].includes(command)) {
+          await reply("🔐 Para usar BAYRON BOT primero escribí .code y después .activar seguido del código de 8 dígitos. También podés pedirle a alguien con acceso que te comparta un código.");
+          continue;
+        }
         const menu = [
           "╔═══ 🤖 *BAYRON BOT* ═══╗",
           "║ ✨ ¡Hola! Estos son mis comandos",
@@ -156,8 +170,11 @@ async function startBot() {
           "🎨 *MULTIMEDIA*",
           ".sticker · .s+a",
           "",
+          "🔐 *ACCESO*",
+          ".code · .activar CÓDIGO",
+          "",
           "👑 *ADMIN*",
-          ".adminbyma · .code · .qr",
+          ".adminbyma · .qr",
           "",
           "💡 Escribí .ayuda COMANDO para ver detalles"
         ].join("\n");
@@ -177,7 +194,8 @@ async function startBot() {
             "8ball": "Pregunta algo: .8ball ¿va a salir bien?",
             elegir: "Elige entre opciones separadas por |: .elegir pizza | empanadas",
             sticker: "Respondé a una imagen con .sticker.",
-            code: "Entrega el código de vinculación solo en el chat privado del administrador y mientras el bot no esté vinculado.",
+            code: "Genera un código personal de acceso de 8 dígitos, válido durante 10 minutos. Activá con .activar CÓDIGO.",
+            activar: "Activa el acceso con un código de 8 dígitos: .activar 12345678.",
             qr: "Muestra el estado general de vinculación, nunca un QR privado."
           };
           await reply(help[(args[0] || "").toLowerCase()] || "Usá .menu para ver los comandos disponibles.");
@@ -296,22 +314,33 @@ async function startBot() {
           await reply("🔊 ¡Sticker con sonido enviado! Tocá el ícono de audio para escucharlo.");
 
         } else if (command === "code") {
-          const ownNumber = (sock.user?.id || "").split("@")[0].split(":")[0];
-          const chatNumber = jid.split("@")[0].split(":")[0];
-          const privateOwnerChat = !jid.endsWith("@g.us") && (isAdmin(jid) || (!!msg.key.fromMe && ownNumber && chatNumber === ownNumber));
-          if (!privateOwnerChat) {
-            await reply("⛔ El código de vinculación solo se entrega en el chat privado del administrador.");
-          } else if (state.creds.registered || sock.user) {
-            await reply("✅ BAYRON BOT ya está vinculado. No hace falta otro código. Si querés volver a vincularlo, primero hay que cerrar la sesión actual desde Dispositivos vinculados.");
-          } else if (currentPairingCode) {
-            await reply("🔐 Código de vinculación de WhatsApp: " + currentPairingCode + "\nIngresalo en WhatsApp > Dispositivos vinculados > Vincular con número de teléfono. No lo compartas.");
-          } else if (pairingNumber) {
-            const code = await sock.requestPairingCode(pairingNumber);
-            pairingCodeRequested = true;
-            currentPairingCode = code;
-            await reply("🔐 Código de vinculación de WhatsApp: " + code + "\nIngresalo en WhatsApp > Dispositivos vinculados > Vincular con número de teléfono. No lo compartas.");
+          const now = Date.now();
+          for (const [pendingCode, data] of Object.entries(accessState.pending)) {
+            if (!data || data.expiresAt <= now) delete accessState.pending[pendingCode];
+          }
+          let code;
+          do { code = String(randomInt(0, 100000000)).padStart(8, "0"); }
+          while (accessState.pending[code]);
+          accessState.pending[code] = { createdBy: userJid, expiresAt: now + 10 * 60 * 1000 };
+          await saveAccess();
+          const message = "🔐 *BAYRON BOT — CÓDIGO DE ACCESO*\n\nTu código es: *" + code + "*\n\nPara activar tu acceso o compartirlo con otra persona, escribí:\n.activar " + code + "\n\n⏳ Vence en 10 minutos y se puede usar una sola vez. Este código NO vincula dispositivos ni da acceso a tu WhatsApp.";
+          if (jid.endsWith("@g.us")) await sock.sendMessage(userJid, { text: message });
+          else await reply(message);
+        } else if (command === "activar") {
+          const code = (args[0] || "").replace(/\D/g, "");
+          const record = accessState.pending[code];
+          if (!/^\d{8}$/.test(code) || !record || record.expiresAt <= Date.now()) {
+            if (record) { delete accessState.pending[code]; await saveAccess(); }
+            await reply("❌ Código inválido o vencido. Pedí uno nuevo con .code.");
+          } else if (accessState.authorized.includes(userJid)) {
+            delete accessState.pending[code];
+            await saveAccess();
+            await reply("✅ Ya tenés acceso a BAYRON BOT.");
           } else {
-            await reply("⚙️ Falta configurar PAIRING_NUMBER en Railway para generar el código de vinculación.");
+            accessState.authorized.push(userJid);
+            delete accessState.pending[code];
+            await saveAccess();
+            await reply("✅ *¡Acceso activado!*\nYa podés usar los comandos de BAYRON BOT. Escribí .menu para verlos.");
           }
         } else if (command === "qr") {
           await reply(sock.user ? "✅ BAYRON BOT está vinculado y en línea." : "⏳ BAYRON BOT todavía no figura conectado.");
@@ -320,7 +349,7 @@ async function startBot() {
             await reply("⛔ Comando exclusivo del administrador.");
             continue;
           }
-          await reply("👑 ADMIN BAYRON BOT\n.ping — estado\n.info — información\n.menu — comandos disponibles\n.code — código de vinculación privado (solo si falta vincular)");
+          await reply("👑 ADMIN BAYRON BOT\n.ping — estado\n.info — información\n.menu — comandos disponibles\n.code — generar código de acceso de 8 dígitos");
         }
 
       } catch (error) {
