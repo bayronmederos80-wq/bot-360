@@ -7,6 +7,12 @@ import makeWASocket, {
 import pino from "pino";
 import qrcode from "qrcode-terminal";
 import sharp from "sharp";
+import ffmpegPath from "ffmpeg-static";
+import { spawn } from "node:child_process";
+import { mkdtemp, writeFile, readFile, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { sendSoundSticker } from "./sound-sticker.js";
 
 const logger = pino({ level: process.env.LOG_LEVEL || "info" });
 const admins = new Set((process.env.ADMIN_NUMBERS || "").split(",").map(v => v.replace(/\D/g, "")).filter(Boolean));
@@ -35,6 +41,41 @@ const getText = message => {
     || m.documentMessage?.caption || "").trim();
 };
 
+
+async function runFFmpeg(args) {
+  if (!ffmpegPath) throw new Error("No se encontró FFmpeg en el servidor.");
+  await new Promise((resolve, reject) => {
+    const child = spawn(ffmpegPath, args, { stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "";
+    child.stderr.on("data", chunk => { stderr += chunk.toString(); if (stderr.length > 12000) stderr = stderr.slice(-12000); });
+    child.on("error", reject);
+    child.on("close", code => code === 0 ? resolve() : reject(new Error(stderr || "FFmpeg terminó con error.")));
+  });
+}
+
+async function convertVideoToSoundSticker(videoBuffer) {
+  const dir = await mkdtemp(join(tmpdir(), "bayron-bot-"));
+  const input = join(dir, "input-video");
+  const webp = join(dir, "sticker.webp");
+  const audio = join(dir, "sound.ogg");
+  try {
+    await writeFile(input, videoBuffer);
+    const base = ["-hide_banner", "-loglevel", "error", "-y", "-i", input, "-t", "5"];
+    const videoFilter = "scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000";
+    await runFFmpeg([...base, "-an", "-vf", "fps=12," + videoFilter, "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "48", "-preset", "default", "-vsync", "0", webp]);
+    if ((await stat(webp)).size > 500 * 1024) {
+      await runFFmpeg([...base, "-an", "-vf", "fps=9," + videoFilter, "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "35", "-preset", "default", "-vsync", "0", webp]);
+    }
+    if ((await stat(webp)).size > 500 * 1024) throw new Error("El video tiene demasiado movimiento para el límite de tamaño de WhatsApp.");
+    await runFFmpeg(["-hide_banner", "-loglevel", "error", "-y", "-i", input, "-t", "5", "-vn", "-ac", "1", "-ar", "48000", "-c:a", "libopus", "-b:a", "64k", "-application", "audio", "-f", "ogg", audio]);
+    const [stickerBuffer, audioBuffer] = await Promise.all([readFile(webp), readFile(audio)]);
+    if (!audioBuffer.length) throw new Error("El video no contiene una pista de audio.");
+    return { stickerBuffer, audioBuffer, durationSeconds: 5 };
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 async function startBot() {
   const { state, saveCreds } = await useMultiFileAuthState("./auth_info");
   const { version } = await fetchLatestBaileysVersion();
@@ -44,6 +85,7 @@ async function startBot() {
   });
   sock.ev.on("creds.update", saveCreds);
   let pairingCodeRequested = false;
+  let currentPairingCode = null;
 
   sock.ev.on("connection.update", async ({ connection, lastDisconnect, qr }) => {
     if (qr && pairingNumber && !state.creds.registered && !pairingCodeRequested) {
@@ -52,7 +94,8 @@ async function startBot() {
         // Wait for WhatsApp to finish initializing the pairing handshake.
         await new Promise(resolve => setTimeout(resolve, 2000));
         const code = await sock.requestPairingCode(pairingNumber);
-        console.log("\\nCÓDIGO DE VINCULACIÓN (generado por WhatsApp):", code);
+        currentPairingCode = code;
+        logger.info("Código de vinculación listo; pedilo con .code desde el chat privado de administración.");
       } catch (error) {
         pairingCodeRequested = false;
         logger.error({ error: error?.message || String(error) }, "No se pudo generar el código de vinculación");
@@ -61,7 +104,7 @@ async function startBot() {
       console.log("\\nEscanea el QR desde WhatsApp > Dispositivos vinculados:\\n");
       qrcode.generate(qr, { small: true });
     }
-    if (connection === "open") logger.info("BAYRON BOT conectado correctamente");
+    if (connection === "open") { currentPairingCode = null; logger.info("BAYRON BOT conectado correctamente"); }
     if (connection === "close") {
       const statusCode = lastDisconnect?.error?.output?.statusCode;
       const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
@@ -85,7 +128,7 @@ async function startBot() {
       const admin = !!msg.key.fromMe || isAdmin(msg.key.participant || jid);
 
       try {
-        const args = text.trim().split(/\\s+/).slice(1);
+        const args = text.trim().split(/\s+/).slice(1);
         const input = args.join(" ");
         const reply = async (value) => sock.sendMessage(jid, { text: value });
         const menu = [
@@ -113,18 +156,15 @@ async function startBot() {
           ".adminbyma · .code · .qr",
           "",
           "💡 Escribí .ayuda COMANDO para ver detalles"
-        ].join("\\n");
+        ].join("\n");
         if (command === "menu" || command === "help") {
-          const sent = await reply("🤖 Cargando BAYRON BOT...");
-          const key = sent?.key;
-          if (key && sock.sendMessage) {
-            await new Promise(resolve => setTimeout(resolve, 450));
-            await sock.sendMessage(jid, { text: "✨ Preparando comandos... ▰▰▱", edit: key });
-            await new Promise(resolve => setTimeout(resolve, 450));
-            await sock.sendMessage(jid, { text: "🚀 BAYRON BOT listo ▰▰▰", edit: key });
-            await new Promise(resolve => setTimeout(resolve, 350));
-            await sock.sendMessage(jid, { text: menu, edit: key });
-          } else await reply(menu);
+          await reply("🤖 Iniciando BAYRON BOT... ▰▱▱");
+          await new Promise(resolve => setTimeout(resolve, 300));
+          await reply("✨ Preparando comandos... ▰▰▱");
+          await new Promise(resolve => setTimeout(resolve, 300));
+          await reply("🚀 BAYRON BOT listo ▰▰▰");
+          await new Promise(resolve => setTimeout(resolve, 250));
+          await reply(menu);
         } else if (command === "ayuda") {
           const help = {
             ping: "Comprueba si el bot está activo.",
@@ -173,7 +213,17 @@ async function startBot() {
           await reply(input || "Escribí algo después de .say");
         } else if (command === "contar") {
           await reply(input ? "🔢 Caracteres: " + [...input].length + " | Palabras: " + input.trim().split(/\\s+/).length : "Escribí un texto después de .contar");
-        } else if (["sumar","restar","multiplicar","dividir","calculadora"].includes(command)) {
+        } else if (command === "calculadora") {
+          const match = input.match(/^(-?\\d+(?:[.,]\\d+)?)\\s*([+*/-])\\s*(-?\\d+(?:[.,]\\d+)?)$/);
+          if (!match) await reply("Usá .calculadora 12 + 4 (también acepta -, * y /).");
+          else {
+            const a = Number(match[1].replace(",", "."));
+            const b = Number(match[3].replace(",", "."));
+            const op = match[2];
+            const result = op === "+" ? a + b : op === "-" ? a - b : op === "*" ? a * b : b === 0 ? null : a / b;
+            await reply(result === null ? "⚠️ No se puede dividir por cero." : "🧮 Resultado: " + result);
+          }
+        } else if (["sumar","restar","multiplicar","dividir"].includes(command)) {
           const nums = input.split(/[ ,]+/).map(Number);
           if (nums.length < 2 || nums.some(n => !Number.isFinite(n))) await reply("Usá por ejemplo: ." + command + " 12 4");
           else {
@@ -218,9 +268,48 @@ async function startBot() {
           const webp = await sharp(buffer).resize(512, 512, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } }).webp({ quality: 82 }).toBuffer();
           await sock.sendMessage(jid, { sticker: webp });
         } else if (command === "s+a") {
-          await reply("🔊 La creación de stickers con sonido aún no tiene soporte estable en esta versión.");
-        } else if (command === "code" || command === "qr") {
-          await reply(sock.user ? "✅ BAYRON BOT está vinculado y en línea. Los códigos y QR de acceso son privados y solo se gestionan desde el entorno del administrador." : "⏳ BAYRON BOT todavía no figura conectado.");
+          const baseMessage = unwrapMessage(msg.message);
+          const context = baseMessage.extendedTextMessage?.contextInfo;
+          const quotedMessage = context?.quotedMessage ? unwrapMessage(context.quotedMessage) : null;
+          const hasCurrentVideo = !!baseMessage.videoMessage;
+          const hasQuotedVideo = !!quotedMessage?.videoMessage;
+          if (!hasCurrentVideo && !hasQuotedVideo) {
+            await reply("🎬 Respondé a un video con .s+a para convertir sus primeros 5 segundos en un sticker animado con sonido.");
+            continue;
+          }
+          const source = hasCurrentVideo ? msg : {
+            key: { remoteJid: jid, id: context.stanzaId, participant: context.participant, fromMe: false },
+            message: context.quotedMessage
+          };
+          await reply("🎞️ BAYRON BOT está preparando tu sticker con sonido...");
+          const videoBuffer = await downloadMediaMessage(source, "buffer", {}, { logger, reuploadRequest: sock.updateMediaMessage });
+          if (!Buffer.isBuffer(videoBuffer) || videoBuffer.length > 64 * 1024 * 1024) {
+            await reply("⚠️ El video está vacío o supera el límite de 64 MB.");
+            continue;
+          }
+          const converted = await convertVideoToSoundSticker(videoBuffer);
+          await sendSoundSticker(sock, jid, converted.stickerBuffer, converted.audioBuffer, converted.durationSeconds, source);
+          await reply("🔊 ¡Sticker con sonido enviado! Tocá el ícono de audio para escucharlo.");
+
+        } else if (command === "code") {
+          const ownNumber = (sock.user?.id || "").split("@")[0].split(":")[0];
+          const chatNumber = jid.split("@")[0].split(":")[0];
+          const privateOwnerChat = !jid.endsWith("@g.us") && (isAdmin(jid) || (!!msg.key.fromMe && ownNumber && chatNumber === ownNumber));
+          if (!privateOwnerChat) {
+            await reply("⛔ El código de vinculación solo se entrega en el chat privado del administrador.");
+          } else if (state.creds.registered || sock.user) {
+            await reply("✅ BAYRON BOT ya está vinculado. No hace falta otro código. Si querés volver a vincularlo, primero hay que cerrar la sesión actual desde Dispositivos vinculados.");
+          } else if (currentPairingCode) {
+            await reply("🔐 Código de vinculación de WhatsApp: " + currentPairingCode + "\\nIngresalo en WhatsApp > Dispositivos vinculados > Vincular con número de teléfono. No lo compartas.");
+          } else if (pairingNumber) {
+            const code = await sock.requestPairingCode(pairingNumber);
+            currentPairingCode = code;
+            await reply("🔐 Código de vinculación de WhatsApp: " + code + "\\nIngresalo en WhatsApp > Dispositivos vinculados > Vincular con número de teléfono. No lo compartas.");
+          } else {
+            await reply("⚙️ Falta configurar PAIRING_NUMBER en Railway para generar el código de vinculación.");
+          }
+        } else if (command === "qr") {
+          await reply(sock.user ? "✅ BAYRON BOT está vinculado y en línea." : "⏳ BAYRON BOT todavía no figura conectado.");
         } else if (command === "adminbyma") {
           if (!admin) {
             await reply("⛔ Comando exclusivo del administrador.");
