@@ -263,7 +263,8 @@ async function startBot() {
         const args = text.trim().split(/\s+/).slice(1);
         const input = args.join(" ");
         const reply = async (value) => sock.sendMessage(jid, { text: value });
-        const normalizedUserJid = normalizeAdminJid(userJid);\n        const adminUnlocked = adminAuthorized.some(savedJid => normalizeAdminJid(savedJid) === normalizedUserJid);
+        const normalizedUserJid = normalizeAdminJid(userJid);
+        const adminUnlocked = adminAuthorized.some(savedJid => normalizeAdminJid(savedJid) === normalizedUserJid);
         if (command === "clave") {
           if (!adminKey) {
             await reply("⚠️ La clave de administrador todavía no está configurada en el servidor.");
