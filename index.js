@@ -101,7 +101,7 @@ async function startBot() {
         logger.error({ error: error?.message || String(error) }, "No se pudo generar el código de vinculación");
       }
     } else if (qr && !pairingNumber) {
-      console.log("\\nEscanea el QR desde WhatsApp > Dispositivos vinculados:\\n");
+      console.log("\nEscanea el QR desde WhatsApp > Dispositivos vinculados:\n");
       qrcode.generate(qr, { small: true });
     }
     if (connection === "open") { currentPairingCode = null; logger.info("BAYRON BOT conectado correctamente"); }
@@ -180,7 +180,7 @@ async function startBot() {
         } else if (command === "ping") {
           await reply("🏓 Pong! BAYRON BOT está activo.");
         } else if (command === "info") {
-          await reply("🤖 BAYRON BOT\\nVersión 1.1.0\\n⚡ En línea y listo.");
+          await reply("🤖 BAYRON BOT\nVersión 1.1.0\n⚡ En línea y listo.");
         } else if (command === "hora") {
           await reply("🕒 Hora del servidor: " + new Date().toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" }));
         } else if (command === "fecha") {
@@ -212,9 +212,9 @@ async function startBot() {
         } else if (command === "say") {
           await reply(input || "Escribí algo después de .say");
         } else if (command === "contar") {
-          await reply(input ? "🔢 Caracteres: " + [...input].length + " | Palabras: " + input.trim().split(/\\s+/).length : "Escribí un texto después de .contar");
+          await reply(input ? "🔢 Caracteres: " + [...input].length + " | Palabras: " + input.trim().split(/\s+/).length : "Escribí un texto después de .contar");
         } else if (command === "calculadora") {
-          const match = input.match(/^(-?\\d+(?:[.,]\\d+)?)\\s*([+*/-])\\s*(-?\\d+(?:[.,]\\d+)?)$/);
+          const match = input.match(/^(-?\d+(?:[.,]\d+)?)\s*([+*/-])\s*(-?\d+(?:[.,]\d+)?)$/);
           if (!match) await reply("Usá .calculadora 12 + 4 (también acepta -, * y /).");
           else {
             const a = Number(match[1].replace(",", "."));
@@ -232,15 +232,15 @@ async function startBot() {
             await reply(result === null ? "⚠️ No se puede dividir por cero." : "🧮 Resultado: " + result);
           }
         } else if (command === "qrtexto") {
-          await reply(input ? "📌 Texto para QR: " + input + "\\n(La generación de imágenes QR todavía no está activada.)" : "Usá .qrtexto tu texto");
+          await reply(input ? "📌 Texto para QR: " + input + "\n(La generación de imágenes QR todavía no está activada.)" : "Usá .qrtexto tu texto");
         } else if (command === "traducir") {
           await reply("🌐 La traducción automática todavía no está conectada. Pegá el texto y el idioma cuando activemos esa función.");
         } else if (command === "perfil" || command === "avatar") {
           const who = msg.key.participant || jid;
-          await reply("👤 Usuario: " + who.split("@")[0] + "\\nBAYRON BOT no tiene acceso al avatar en este momento.");
+          await reply("👤 Usuario: " + who.split("@")[0] + "\nBAYRON BOT no tiene acceso al avatar en este momento.");
         } else if (command === "grupo") {
           const metadata = jid.endsWith("@g.us") ? await sock.groupMetadata(jid) : null;
-          await reply(metadata ? "👥 " + metadata.subject + "\\nMiembros: " + metadata.participants.length : "Este comando funciona dentro de un grupo.");
+          await reply(metadata ? "👥 " + metadata.subject + "\nMiembros: " + metadata.participants.length : "Este comando funciona dentro de un grupo.");
         } else if (command === "link") {
           if (!jid.endsWith("@g.us")) await reply("Este comando funciona dentro de un grupo.");
           else {
@@ -300,11 +300,11 @@ async function startBot() {
           } else if (state.creds.registered || sock.user) {
             await reply("✅ BAYRON BOT ya está vinculado. No hace falta otro código. Si querés volver a vincularlo, primero hay que cerrar la sesión actual desde Dispositivos vinculados.");
           } else if (currentPairingCode) {
-            await reply("🔐 Código de vinculación de WhatsApp: " + currentPairingCode + "\\nIngresalo en WhatsApp > Dispositivos vinculados > Vincular con número de teléfono. No lo compartas.");
+            await reply("🔐 Código de vinculación de WhatsApp: " + currentPairingCode + "\nIngresalo en WhatsApp > Dispositivos vinculados > Vincular con número de teléfono. No lo compartas.");
           } else if (pairingNumber) {
             const code = await sock.requestPairingCode(pairingNumber);
             currentPairingCode = code;
-            await reply("🔐 Código de vinculación de WhatsApp: " + code + "\\nIngresalo en WhatsApp > Dispositivos vinculados > Vincular con número de teléfono. No lo compartas.");
+            await reply("🔐 Código de vinculación de WhatsApp: " + code + "\nIngresalo en WhatsApp > Dispositivos vinculados > Vincular con número de teléfono. No lo compartas.");
           } else {
             await reply("⚙️ Falta configurar PAIRING_NUMBER en Railway para generar el código de vinculación.");
           }
@@ -315,7 +315,7 @@ async function startBot() {
             await reply("⛔ Comando exclusivo del administrador.");
             continue;
           }
-          await reply("👑 ADMIN BAYRON BOT\\n.ping — estado\\n.info — información\\n.menu — comandos disponibles\\n.code — estado seguro de vinculación");
+          await reply("👑 ADMIN BAYRON BOT\n.ping — estado\n.info — información\n.menu — comandos disponibles\n.code — estado seguro de vinculación");
         }
 
       } catch (error) {
