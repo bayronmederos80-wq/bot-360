@@ -12,7 +12,6 @@ const logger = pino({ level: process.env.LOG_LEVEL || "info" });
 const admins = new Set((process.env.ADMIN_NUMBERS || "").split(",").map(v => v.replace(/\D/g, "")).filter(Boolean));
 const pairingNumber = (process.env.PAIRING_NUMBER || "").replace(/\D/g, "");
 let sock;
-let pairingCodeRequested = false;
 
 const isAdmin = (jid = "") => admins.has(jid.split("@")[0].split(":")[0].replace(/\D/g, ""));
 
@@ -26,25 +25,26 @@ async function startBot() {
   const { version } = await fetchLatestBaileysVersion();
   sock = makeWASocket({
     version, auth: state, logger, printQRInTerminal: false,
-    browser: ["BOT-360", "Chrome", "1.0.0"],
     markOnlineOnConnect: false, syncFullHistory: false
   });
   sock.ev.on("creds.update", saveCreds);
+  let pairingCodeRequested = false;
 
   sock.ev.on("connection.update", async ({ connection, lastDisconnect, qr }) => {
-    if (qr) {
-      console.log("\nEscanea el QR desde WhatsApp > Dispositivos vinculados:\n");
-      qrcode.generate(qr, { small: true });
-      if (pairingNumber && !state.creds.registered && !pairingCodeRequested) {
-        pairingCodeRequested = true;
-        try {
-          const code = await sock.requestPairingCode(pairingNumber);
-          console.log("\nCÓDIGO DE VINCULACIÓN (8 DÍGITOS):", code);
-        } catch (error) {
-          pairingCodeRequested = false;
-          logger.error({ error }, "No se pudo generar el código de vinculación");
-        }
+    if (qr && pairingNumber && !state.creds.registered && !pairingCodeRequested) {
+      pairingCodeRequested = true;
+      try {
+        // Wait for WhatsApp to finish initializing the pairing handshake.
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        const code = await sock.requestPairingCode(pairingNumber);
+        console.log("\\nCÓDIGO DE VINCULACIÓN (generado por WhatsApp):", code);
+      } catch (error) {
+        pairingCodeRequested = false;
+        logger.error({ error: error?.message || String(error) }, "No se pudo generar el código de vinculación");
       }
+    } else if (qr && !pairingNumber) {
+      console.log("\\nEscanea el QR desde WhatsApp > Dispositivos vinculados:\\n");
+      qrcode.generate(qr, { small: true });
     }
     if (connection === "open") logger.info("BOT-360 conectado correctamente");
     if (connection === "close") {
