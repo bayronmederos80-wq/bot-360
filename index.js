@@ -9,7 +9,7 @@ import qrcode from "qrcode-terminal";
 import sharp from "sharp";
 import ffmpegPath from "ffmpeg-static";
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, writeFile, readFile, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile, readFile, rm, stat, cp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomInt } from "node:crypto";
@@ -86,7 +86,19 @@ async function convertVideoToSoundSticker(videoBuffer) {
 
 async function startBot() {
   await mkdir(dataDir, { recursive: true });
-  const { state, saveCreds } = await useMultiFileAuthState(join(dataDir, "wa_auth"));
+  const authDir = join(dataDir, "wa_auth");
+  const resetMarker = join(dataDir, "wa_auth_reset_done");
+  if (process.env.RESET_WA_SESSION === "1") {
+    let alreadyReset = false;
+    try { await readFile(resetMarker, "utf8"); alreadyReset = true; } catch {}
+    if (!alreadyReset) {
+      try { await cp(authDir, join(dataDir, "wa_auth_backup_" + Date.now()), { recursive: true }); } catch {}
+      await rm(authDir, { recursive: true, force: true });
+      await writeFile(resetMarker, new Date().toISOString(), "utf8");
+      logger.warn("Sesión anterior respaldada y reiniciada; se requiere vincular WhatsApp nuevamente.");
+    }
+  }
+  const { state, saveCreds } = await useMultiFileAuthState(authDir);
   try {
     const saved = JSON.parse(await readFile(accessFile, "utf8"));
     accessState = { authorized: Array.isArray(saved.authorized) ? saved.authorized : [], pending: saved.pending && typeof saved.pending === "object" ? saved.pending : {} };
