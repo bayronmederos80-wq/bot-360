@@ -16,11 +16,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomInt } from "node:crypto";
 import { sendSoundSticker } from "./sound-sticker.js";
+import { handleEconomy, ECONOMY_COMMANDS } from "./economy.js";
 
 const logger = pino({ level: process.env.LOG_LEVEL || "info" });
 const admins = new Set((process.env.ADMIN_NUMBERS || "").split(",").map(v => v.replace(/\D/g, "")).filter(Boolean));
 const pairingNumber = (process.env.PAIRING_NUMBER || "").replace(/\D/g, "");
 const dataDir = process.env.DATA_DIR || "/data";
+const economyFile = join(dataDir, "economy.json");
 const accessFile = join(dataDir, "bot-access.json");
 const adminAuthFile = join(dataDir, "admin-authorized.json");
 const secretStateFile = join(dataDir, "secret-mode.json");
@@ -288,6 +290,10 @@ async function startBot() {
           continue;
         }
         const isAuthorized = admin || accessState.authorized.includes(userJid);
+        if (isAuthorized && ECONOMY_COMMANDS.includes(command)) {
+          await handleEconomy({ command, input, userId: userJid, storageFile: economyFile, reply });
+          continue;
+        }
         if (command === "secret") {
           if (!adminUnlocked) {
             await reply("🔐 Función privada. Desbloqueá primero con .clave.");
@@ -341,6 +347,16 @@ async function startBot() {
           "🎮 *DIVERSIÓN*",
           ".dado · .moneda · .8ball · .elegir",
           ".chiste · .reto · .compatibilidad",
+          "",
+          "💰 *ECONOMÍA DEL JUEGO (45 COMANDOS)*",
+          ".economia · .perfileco · .saldo · .diario · .semanal · .trabajar",
+          ".empleos · .empleo · .negocio · .comprarnegocio · .cobrar · .tienda",
+          ".comprar · .vender · .mochila · .usar · .depositar · .retirar",
+          ".transferir · .ricos · .rango · .estadisticas · .misiones · .mision",
+          ".reclamar · .logros · .pescar · .minar · .recolectar · .plantar",
+          ".cosechar · .cocinar · .fabricar · .recetas · .mercado · .precio",
+          ".banco · .mejorar · .casa · .viajar · .explorar · .regalo",
+          ".donar · .pagar · .sueldo",
           "",
           "🧰 *HERRAMIENTAS*",
           ".mayus · .minus · .reverse · .say",
