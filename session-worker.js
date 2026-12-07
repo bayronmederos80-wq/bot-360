@@ -90,11 +90,126 @@ async function handleMessage(msg) {
   const reply = value => socket.sendMessage(jid, { text: value }, { quoted: msg });
   const custom = commands.find(c => c.name === command);
   try {
-    if (command === "menu" || command === "help") {
+    if (command === "menu" || command === "help" || command === "ayuda") {
       const customList = commands.length ? commands.map(c => "." + c.name + " — " + c.description).join("\n") : "Todavía no creaste comandos.";
-      await reply("🤖 *MENÚ DE TU SESIÓN*\n.menu · .ping · .IA texto\n.EDITIA instrucción (respondiendo a una imagen)\n.addcmdia descripción del comando\n\n*Tus comandos:*\n" + customList);
+      const menu = [
+        "╔══════════════════════╗",
+        "║     BAYRON BOT 360  ║",
+        "╚══════════════════════╝",
+        "",
+        "⚡ *COMANDOS GENERALES*",
+        ".menu · .ayuda · .ping · .info",
+        ".hora · .fecha",
+        "",
+        "🎲 *DIVERSIÓN*",
+        ".dado · .moneda · .8ball",
+        ".elegir · .chiste · .reto · .compatibilidad",
+        "",
+        "✍️ *TEXTO Y CÁLCULOS*",
+        ".mayus · .minus · .reverse · .say · .contar",
+        ".calculadora · .sumar · .restar · .multiplicar · .dividir",
+        ".qrtexto · .traducir",
+        "",
+        "👥 *PERFIL Y GRUPOS*",
+        ".perfil · .avatar · .grupo · .link",
+        "",
+        "🎨 *MULTIMEDIA*",
+        ".sticker · .s+a",
+        "",
+        "🧠 *INTELIGENCIA ARTIFICIAL*",
+        ".IA texto · .EDITIA instrucción (respondiendo a una imagen)",
+        ".addcmdia descripción para crear tu propio comando",
+        "",
+        "*TUS COMANDOS PERSONALIZADOS*",
+        customList,
+        "",
+        "🔒 Esta sesión es independiente. Los comandos administrativos son exclusivos del administrador."
+      ].join("\n");
+      await reply(menu);
     } else if (command === "ping") {
       await reply("🏓 Tu sesión independiente está activa.");
+    } else if (command === "info") {
+      await reply("🤖 BAYRON BOT 360\nSesión independiente activa.\n⚡ En línea y listo.");
+    } else if (command === "hora") {
+      await reply("🕒 " + new Date().toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" }));
+    } else if (command === "fecha") {
+      await reply("📅 " + new Date().toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", dateStyle: "full" }));
+    } else if (command === "dado") {
+      await reply("🎲 Salió: " + (1 + Math.floor(Math.random() * 6)));
+    } else if (command === "moneda") {
+      await reply(Math.random() < 0.5 ? "🪙 Cara" : "🪙 Cruz");
+    } else if (command === "8ball") {
+      const answers = ["🎱 Sí, totalmente.", "🎱 Puede ser.", "🎱 No lo creo.", "🎱 Preguntame más tarde.", "🎱 Todo apunta a que sí.", "🎱 Mejor no contar con eso."];
+      await reply(input ? answers[Math.floor(Math.random() * answers.length)] : "Escribí una pregunta después de .8ball");
+    } else if (command === "elegir") {
+      const choices = input.split("|").map(x => x.trim()).filter(Boolean);
+      await reply(choices.length >= 2 ? "🎯 Elijo: " + choices[Math.floor(Math.random() * choices.length)] : "Usá .elegir opción 1 | opción 2");
+    } else if (command === "chiste") {
+      const jokes = ["¿Qué hace una abeja en el gimnasio? ¡Zum-ba! 🐝", "¿Qué le dice un techo a otro? Techo de menos. 😂", "¿Cuál es el colmo de un libro? Que lo dejen plantado."];
+      await reply(jokes[Math.floor(Math.random() * jokes.length)]);
+    } else if (command === "reto") {
+      const retos = ["Mandá un saludo con tres emojis.", "Decí una palabra que empiece y termine con la misma letra.", "Inventá un nombre para un planeta."];
+      await reply("🎯 Reto: " + retos[Math.floor(Math.random() * retos.length)]);
+    } else if (command === "compatibilidad") {
+      await reply("💫 Compatibilidad amistosa: " + (1 + Math.floor(Math.random() * 100)) + "%");
+    } else if (command === "mayus") {
+      await reply(input ? input.toLocaleUpperCase("es") : "Escribí un texto después de .mayus");
+    } else if (command === "minus") {
+      await reply(input ? input.toLocaleLowerCase("es") : "Escribí un texto después de .minus");
+    } else if (command === "reverse") {
+      await reply(input ? [...input].reverse().join("") : "Escribí un texto después de .reverse");
+    } else if (command === "say") {
+      await reply(input || "Escribí algo después de .say");
+    } else if (command === "contar") {
+      await reply(input ? "🔢 Caracteres: " + [...input].length + " | Palabras: " + input.trim().split(/\\s+/).length : "Escribí un texto después de .contar");
+    } else if (command === "calculadora") {
+      const match = input.match(/^(-?\\d+(?:[.,]\\d+)?)\\s*([+*/-])\\s*(-?\\d+(?:[.,]\\d+)?)$/);
+      if (!match) await reply("Usá .calculadora 12 + 4 (también acepta -, * y /).");
+      else {
+        const a = Number(match[1].replace(",", "."));
+        const b = Number(match[3].replace(",", "."));
+        const op = match[2];
+        const result = op === "+" ? a + b : op === "-" ? a - b : op === "*" ? a * b : b === 0 ? null : a / b;
+        await reply(result === null ? "⚠️ No se puede dividir por cero." : "🧮 Resultado: " + result);
+      }
+    } else if (["sumar","restar","multiplicar","dividir"].includes(command)) {
+      const nums = input.split(/[ ,]+/).map(Number);
+      if (nums.length < 2 || nums.some(n => !Number.isFinite(n))) await reply("Usá por ejemplo: ." + command + " 12 4");
+      else {
+        const [a,b] = nums;
+        const result = command === "sumar" ? a+b : command === "restar" ? a-b : command === "multiplicar" ? a*b : b === 0 ? null : a/b;
+        await reply(result === null ? "⚠️ No se puede dividir por cero." : "🧮 Resultado: " + result);
+      }
+    } else if (command === "qrtexto") {
+      await reply(input ? "📌 Texto para QR: " + input + "\\n(La generación de imágenes QR todavía no está activada.)" : "Usá .qrtexto tu texto");
+    } else if (command === "traducir") {
+      await reply(input ? await askAI("Traducí el siguiente texto. Conservá el sentido y respondé solo con la traducción: " + input) : "Usá .traducir texto e indicá el idioma de destino.");
+    } else if (command === "perfil" || command === "avatar") {
+      const who = msg.key.participant || jid;
+      await reply("👤 Usuario: " + who.split("@")[0] + "\\nEl avatar no está disponible en este momento.");
+    } else if (command === "grupo") {
+      const metadata = jid.endsWith("@g.us") ? await socket.groupMetadata(jid) : null;
+      await reply(metadata ? "👥 " + metadata.subject + "\\nMiembros: " + metadata.participants.length : "Este comando funciona dentro de un grupo.");
+    } else if (command === "link") {
+      if (!jid.endsWith("@g.us")) await reply("Este comando funciona dentro de un grupo.");
+      else {
+        const metadata = await socket.groupMetadata(jid);
+        const me = metadata.participants.find(p => p.id === socket.user?.id);
+        if (!me?.admin) await reply("⚠️ Necesito ser administrador del grupo para consultar el enlace.");
+        else await reply("🔗 Enlace del grupo: https://chat.whatsapp.com/" + await socket.groupInviteCode(jid));
+      }
+    } else if (command === "sticker") {
+      const m = unwrap(msg.message);
+      const ctx = m.extendedTextMessage?.contextInfo;
+      const quoted = ctx?.quotedMessage ? unwrap(ctx.quotedMessage) : null;
+      const imageMessage = m.imageMessage || quoted?.imageMessage;
+      if (!imageMessage) return reply("Respondé a una imagen con .sticker.");
+      const source = m.imageMessage ? msg : { key: { remoteJid: jid, id: ctx.stanzaId, participant: ctx.participant }, message: ctx.quotedMessage };
+      const buffer = await downloadMediaMessage(source, "buffer", {}, { logger, reuploadRequest: socket.updateMediaMessage });
+      const webp = await sharp(buffer).resize(512, 512, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } }).webp({ quality: 82 }).toBuffer();
+      await socket.sendMessage(jid, { sticker: webp });
+    } else if (command === "s+a") {
+      await reply("🎬 La conversión .s+a todavía no está habilitada en sesiones independientes. En el bot principal sigue disponible.");
     } else if (command === "ia") {
       if (!input) return reply("Escribí algo después de .IA para conversar.");
       const history = histories.get(jid) || [];
