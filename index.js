@@ -8,8 +8,9 @@ import pino from "pino";
 import qrcode from "qrcode-terminal";
 import sharp from "sharp";
 import ffmpegPath from "ffmpeg-static";
-import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, writeFile, readFile, rm, stat, cp } from "node:fs/promises";
+import { spawn, fork } from "node:child_process";
+import { mkdir, mkdtemp, writeFile, readFile, rm, stat, cp, readdir } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomInt } from "node:crypto";
@@ -22,6 +23,8 @@ const dataDir = process.env.DATA_DIR || "/data";
 const accessFile = join(dataDir, "bot-access.json");
 const adminAuthFile = join(dataDir, "admin-authorized.json");
 const adminKey = process.env.ADMIN_KEY || "";
+const sessionsDir = join(dataDir, "sessions");
+const childSessions = new Map();
 let adminAuthorized = [];
 let accessState = { authorized: [], pending: {} };
 let sock;
@@ -87,6 +90,48 @@ async function convertVideoToSoundSticker(videoBuffer) {
   }
 }
 
+
+function launchChildSession(phone, requesterJid = null) {
+  const existing = childSessions.get(phone);
+  if (existing && !existing.child.killed) {
+    if (requesterJid) sock.sendMessage(requesterJid, { text: existing.connected
+      ? "✅ Tu sesión independiente ya está vinculada. Escribí .menu desde esa cuenta."
+      : "⏳ Tu sesión ya está preparando el código. Esperá unos segundos y volvé a escribir .code si no llega." }).catch(() => {});
+    return existing;
+  }
+  const workerPath = fileURLToPath(new URL("./session-worker.js", import.meta.url));
+  const child = fork(workerPath, [phone, dataDir], { env: process.env, stdio: ["ignore", "ignore", "ignore", "ipc"] });
+  const entry = { child, connected: false, requesterJid };
+  childSessions.set(phone, entry);
+  child.on("message", message => {
+    if (message?.type === "pairingCode" && entry.requesterJid) {
+      sock.sendMessage(entry.requesterJid, { text: "🔐 *CÓDIGO DE VINCULACIÓN DE TU SESIÓN*\\n\\n*" + message.code + "*\\n\\nEn tu WhatsApp, abrí Dispositivos vinculados → Vincular un dispositivo → Vincular con número de teléfono e ingresá este código.\\n\\n⚠️ No compartas este código. Es para vincular tu propio WhatsApp." }).catch(error => logger.error({ error }, "No se pudo entregar el código"));
+    } else if (message?.type === "sessionOpen") {
+      entry.connected = true;
+      if (entry.requesterJid) sock.sendMessage(entry.requesterJid, { text: "✅ Tu WhatsApp quedó vinculado a una sesión independiente. Escribí .menu desde esa cuenta para ver tus comandos personales." }).catch(() => {});
+    } else if (["pairingError", "workerError"].includes(message?.type)) {
+      if (entry.requesterJid) sock.sendMessage(entry.requesterJid, { text: "⚠️ No pude preparar tu sesión: " + String(message.error || "error desconocido").slice(0, 300) }).catch(() => {});
+    } else if (message?.type === "sessionLoggedOut") {
+      entry.connected = false;
+      if (entry.requesterJid) sock.sendMessage(entry.requesterJid, { text: "ℹ️ Tu sesión independiente se desconectó desde WhatsApp. Para vincularla otra vez, escribí .code." }).catch(() => {});
+    }
+  });
+  child.on("exit", () => { if (childSessions.get(phone)?.child === child) childSessions.delete(phone); });
+  return entry;
+}
+
+async function restoreChildSessions() {
+  await mkdir(sessionsDir, { recursive: true });
+  const entries = await readdir(sessionsDir, { withFileTypes: true }).catch(() => []);
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !/^\\d{8,15}$/.test(entry.name)) continue;
+    try {
+      const creds = JSON.parse(await readFile(join(sessionsDir, entry.name, "auth", "creds.json"), "utf8"));
+      if (creds.registered === true) launchChildSession(entry.name);
+    } catch {}
+  }
+}
+
 async function startBot() {
   await mkdir(dataDir, { recursive: true });
   const authDir = join(dataDir, "wa_auth");
@@ -112,6 +157,7 @@ async function startBot() {
     adminAuthorized = Array.isArray(savedAdmins.authorized) ? savedAdmins.authorized : [];
   } catch { adminAuthorized = []; }
   const saveAdminAuth = async () => writeFile(adminAuthFile, JSON.stringify({ authorized: adminAuthorized }, null, 2), "utf8");
+  await restoreChildSessions();
   const { version } = await fetchLatestBaileysVersion();
   sock = makeWASocket({
     version, auth: state, logger, printQRInTerminal: false,
@@ -236,7 +282,7 @@ async function startBot() {
             "8ball": "Pregunta algo: .8ball ¿va a salir bien?",
             elegir: "Elige entre opciones separadas por |: .elegir pizza | empanadas",
             sticker: "Respondé a una imagen con .sticker.",
-            code: "Genera un código personal de acceso de 8 dígitos, válido durante 10 minutos. Activá con .activar CÓDIGO.",
+            code: "Prepara una sesión independiente y genera un código real de vinculación de WhatsApp.",
             activar: "Activa el acceso con un código de 8 dígitos: .activar 12345678.",
             qr: "Muestra el estado general de vinculación, nunca un QR privado."
           };
@@ -356,18 +402,17 @@ async function startBot() {
           await reply("🔊 ¡Sticker con sonido enviado! Tocá el ícono de audio para escucharlo.");
 
         } else if (command === "code") {
-          const now = Date.now();
-          for (const [pendingCode, data] of Object.entries(accessState.pending)) {
-            if (!data || data.expiresAt <= now) delete accessState.pending[pendingCode];
+          if (jid.endsWith("@g.us")) {
+            await sock.sendMessage(userJid, { text: "🔐 Para generar tu código, escribime .code en un chat privado con BAYRON BOT." });
+            continue;
           }
-          let code;
-          do { code = String(randomInt(0, 100000000)).padStart(8, "0"); }
-          while (accessState.pending[code]);
-          accessState.pending[code] = { createdBy: userJid, expiresAt: now + 10 * 60 * 1000 };
-          await saveAccess();
-          const message = "🔐 *BAYRON BOT — CÓDIGO DE ACCESO*\n\nTu código es: *" + code + "*\n\nPara activar tu acceso o compartirlo con otra persona, escribí:\n.activar " + code + "\n\n⏳ Vence en 10 minutos y se puede usar una sola vez. Este código NO vincula dispositivos ni da acceso a tu WhatsApp.";
-          if (jid.endsWith("@g.us")) await sock.sendMessage(userJid, { text: message });
-          else await reply(message);
+          const phone = userJid.split("@")[0].split(":")[0].replace(/\\D/g, "");
+          if (!/^\\d{8,15}$/.test(phone)) {
+            await reply("⚠️ No pude reconocer tu número de WhatsApp. Probá escribirme .code desde un chat privado.");
+            continue;
+          }
+          await reply("⏳ Estoy preparando una sesión independiente para tu número. Enseguida te envío el código oficial de vinculación de WhatsApp.");
+          launchChildSession(phone, jid);
         } else if (command === "activar") {
           const code = (args[0] || "").replace(/\D/g, "");
           const record = accessState.pending[code];
