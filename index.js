@@ -31,7 +31,14 @@ let secretState = { enabled: false, ownerJid: "" };
 let accessState = { authorized: [], pending: {} };
 let sock;
 
-const normalizeAdminJid = (jid = "") => {\n  const value = String(jid || "").split(":")[0];\n  if (!value) return "";\n  if (value.includes("@")) return value;\n  const digits = value.replace(/\\D/g, "");\n  return digits ? digits + "@s.whatsapp.net" : "";\n};\nconst isAdmin = (jid = "") => admins.has(jid.split("@")[0].split(":")[0].replace(/\\D/g, ""));
+const normalizeAdminJid = (jid = "") => {
+  const value = String(jid || "").split(":")[0];
+  if (!value) return "";
+  if (value.includes("@")) return value;
+  const digits = value.replace(/\D/g, "");
+  return digits ? digits + "@s.whatsapp.net" : "";
+};
+const isAdmin = (jid = "") => admins.has(jid.split("@")[0].split(":")[0].replace(/\D/g, ""));
 
 const unwrapMessage = message => {
   let m = message || {};
