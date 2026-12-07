@@ -1,6 +1,6 @@
 # BOT-360
 
-Bot de WhatsApp basado en Baileys.
+Bot de WhatsApp basado en Baileys. Incluye comandos, stickers normales y stickers con sonido mediante un formato no oficial.
 
 ## Comandos
 - .menu, .ping, .info
