@@ -161,9 +161,9 @@ async function handleMessage(msg) {
     } else if (command === "say") {
       await reply(input || "Escribí algo después de .say");
     } else if (command === "contar") {
-      await reply(input ? "🔢 Caracteres: " + [...input].length + " | Palabras: " + input.trim().split(/\\s+/).length : "Escribí un texto después de .contar");
+      await reply(input ? "🔢 Caracteres: " + [...input].length + " | Palabras: " + input.trim().split(/\s+/).length : "Escribí un texto después de .contar");
     } else if (command === "calculadora") {
-      const match = input.match(/^(-?\\d+(?:[.,]\\d+)?)\\s*([+*/-])\\s*(-?\\d+(?:[.,]\\d+)?)$/);
+      const match = input.match(/^(-?\d+(?:[.,]\d+)?)\s*([+*/-])\s*(-?\d+(?:[.,]\d+)?)$/);
       if (!match) await reply("Usá .calculadora 12 + 4 (también acepta -, * y /).");
       else {
         const a = Number(match[1].replace(",", "."));
