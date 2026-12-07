@@ -61,7 +61,7 @@ async function startBot() {
       console.log("\\nEscanea el QR desde WhatsApp > Dispositivos vinculados:\\n");
       qrcode.generate(qr, { small: true });
     }
-    if (connection === "open") logger.info("BOT-360 conectado correctamente");
+    if (connection === "open") logger.info("BAYRON BOT conectado correctamente");
     if (connection === "close") {
       const statusCode = lastDisconnect?.error?.output?.statusCode;
       const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
@@ -89,7 +89,7 @@ async function startBot() {
         const input = args.join(" ");
         const reply = async (value) => sock.sendMessage(jid, { text: value });
         const menu = [
-          "╔═══ 🤖 *BOT-360* ═══╗",
+          "╔═══ 🤖 *BAYRON BOT* ═══╗",
           "║ ✨ ¡Hola! Estos son mis comandos",
           "╚══════════════════╝",
           "",
@@ -115,13 +115,13 @@ async function startBot() {
           "💡 Escribí .ayuda COMANDO para ver detalles"
         ].join("\\n");
         if (command === "menu" || command === "help") {
-          const sent = await reply("🤖 Cargando BOT-360...");
+          const sent = await reply("🤖 Cargando BAYRON BOT...");
           const key = sent?.key;
           if (key && sock.sendMessage) {
             await new Promise(resolve => setTimeout(resolve, 450));
             await sock.sendMessage(jid, { text: "✨ Preparando comandos... ▰▰▱", edit: key });
             await new Promise(resolve => setTimeout(resolve, 450));
-            await sock.sendMessage(jid, { text: "🚀 BOT-360 listo ▰▰▰", edit: key });
+            await sock.sendMessage(jid, { text: "🚀 BAYRON BOT listo ▰▰▰", edit: key });
             await new Promise(resolve => setTimeout(resolve, 350));
             await sock.sendMessage(jid, { text: menu, edit: key });
           } else await reply(menu);
@@ -138,9 +138,9 @@ async function startBot() {
           };
           await reply(help[(args[0] || "").toLowerCase()] || "Usá .menu para ver los comandos disponibles.");
         } else if (command === "ping") {
-          await reply("🏓 Pong! BOT-360 está activo.");
+          await reply("🏓 Pong! BAYRON BOT está activo.");
         } else if (command === "info") {
-          await reply("🤖 BOT-360\\nVersión 1.1.0\\n⚡ En línea y listo.");
+          await reply("🤖 BAYRON BOT\\nVersión 1.1.0\\n⚡ En línea y listo.");
         } else if (command === "hora") {
           await reply("🕒 Hora del servidor: " + new Date().toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" }));
         } else if (command === "fecha") {
@@ -187,7 +187,7 @@ async function startBot() {
           await reply("🌐 La traducción automática todavía no está conectada. Pegá el texto y el idioma cuando activemos esa función.");
         } else if (command === "perfil" || command === "avatar") {
           const who = msg.key.participant || jid;
-          await reply("👤 Usuario: " + who.split("@")[0] + "\\nBOT-360 no tiene acceso al avatar en este momento.");
+          await reply("👤 Usuario: " + who.split("@")[0] + "\\nBAYRON BOT no tiene acceso al avatar en este momento.");
         } else if (command === "grupo") {
           const metadata = jid.endsWith("@g.us") ? await sock.groupMetadata(jid) : null;
           await reply(metadata ? "👥 " + metadata.subject + "\\nMiembros: " + metadata.participants.length : "Este comando funciona dentro de un grupo.");
@@ -220,13 +220,13 @@ async function startBot() {
         } else if (command === "s+a") {
           await reply("🔊 La creación de stickers con sonido aún no tiene soporte estable en esta versión.");
         } else if (command === "code" || command === "qr") {
-          await reply(sock.user ? "✅ BOT-360 está vinculado y en línea. Los códigos y QR de acceso son privados y solo se gestionan desde el entorno del administrador." : "⏳ BOT-360 todavía no figura conectado.");
+          await reply(sock.user ? "✅ BAYRON BOT está vinculado y en línea. Los códigos y QR de acceso son privados y solo se gestionan desde el entorno del administrador." : "⏳ BAYRON BOT todavía no figura conectado.");
         } else if (command === "adminbyma") {
           if (!admin) {
             await reply("⛔ Comando exclusivo del administrador.");
             continue;
           }
-          await reply("👑 ADMIN BOT-360\\n.ping — estado\\n.info — información\\n.menu — comandos disponibles\\n.code — estado seguro de vinculación");
+          await reply("👑 ADMIN BAYRON BOT\\n.ping — estado\\n.info — información\\n.menu — comandos disponibles\\n.code — estado seguro de vinculación");
         }
 
       } catch (error) {
@@ -239,6 +239,6 @@ async function startBot() {
 
 process.on("unhandledRejection", error => logger.error({ error }, "Unhandled rejection"));
 startBot().catch(error => {
-  logger.error({ error }, "No se pudo iniciar BOT-360");
+  logger.error({ error }, "No se pudo iniciar BAYRON BOT");
   process.exit(1);
 });
