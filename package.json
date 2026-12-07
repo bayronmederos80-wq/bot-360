@@ -1,7 +1,7 @@
 {
   "name": "bot-360",
   "version": "1.0.0",
-  "description": "Bot de WhatsApp con comandos básicos y administración privada",
+  "description": "BAYRON BOT de WhatsApp con comandos, stickers y stickers con sonido",
   "type": "module",
   "main": "index.js",
   "scripts": {
@@ -14,6 +14,7 @@
     "@whiskeysockets/baileys": "^6.7.18",
     "pino": "^9.6.0",
     "qrcode-terminal": "^0.12.0",
-    "sharp": "^0.33.5"
+    "sharp": "^0.33.5",
+    "ffmpeg-static": "^5.2.0"
   }
 }
