@@ -1,7 +1,7 @@
 import makeWASocket, { DisconnectReason, fetchLatestBaileysVersion, useMultiFileAuthState, downloadMediaMessage } from "@whiskeysockets/baileys";
 import pino from "pino";
 import sharp from "sharp";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 const phone = (process.argv[2] || "").replace(/\D/g, "");
@@ -79,7 +79,7 @@ async function getQuotedImage(sock, msg) {
   return saved || editedImages.get(msg.key.remoteJid) || null;
 }
 async function handleMessage(msg) {
-  if (!msg.message || msg.key.fromMe) return;
+  if (!msg.message) return;
   const jid = msg.key.remoteJid;
   if (!jid || jid === "status@broadcast" || jid === "broadcast") return;
   const text = textOf(msg);
@@ -171,7 +171,9 @@ async function start() {
         clearTimeout(reconnectTimer);
         reconnectTimer = setTimeout(() => start().catch(e => logger.error(e)), 3000);
       } else {
+        await rm(authDir, { recursive: true, force: true }).catch(() => {});
         sendParent({ type: "sessionLoggedOut", phone });
+        process.exit(0);
       }
     }
   });
