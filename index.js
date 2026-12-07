@@ -31,7 +31,7 @@ let secretState = { enabled: false, ownerJid: "" };
 let accessState = { authorized: [], pending: {} };
 let sock;
 
-const isAdmin = (jid = "") => admins.has(jid.split("@")[0].split(":")[0].replace(/\D/g, ""));
+const normalizeAdminJid = (jid = "") => {\n  const value = String(jid || "").split(":")[0];\n  if (!value) return "";\n  if (value.includes("@")) return value;\n  const digits = value.replace(/\\D/g, "");\n  return digits ? digits + "@s.whatsapp.net" : "";\n};\nconst isAdmin = (jid = "") => admins.has(jid.split("@")[0].split(":")[0].replace(/\\D/g, ""));
 
 const unwrapMessage = message => {
   let m = message || {};
@@ -256,14 +256,14 @@ async function startBot() {
         const args = text.trim().split(/\s+/).slice(1);
         const input = args.join(" ");
         const reply = async (value) => sock.sendMessage(jid, { text: value });
-        const adminUnlocked = adminAuthorized.includes(userJid) || adminAuthorized.includes(userJid.split(":")[0] + "@s.whatsapp.net");
+        const normalizedUserJid = normalizeAdminJid(userJid);\n        const adminUnlocked = adminAuthorized.some(savedJid => normalizeAdminJid(savedJid) === normalizedUserJid);
         if (command === "clave") {
           if (!adminKey) {
             await reply("⚠️ La clave de administrador todavía no está configurada en el servidor.");
           } else if (input !== adminKey) {
             await reply("❌ Palabra clave incorrecta.");
           } else {
-            const stableJid = userJid.split(":")[0];
+            const stableJid = normalizeAdminJid(userJid);
             if (!adminAuthorized.includes(stableJid)) adminAuthorized.push(stableJid);
             await saveAdminAuth();
             await reply("🔓 Acceso de administrador habilitado para esta cuenta. Ya podés usar los comandos ADMIN.");
