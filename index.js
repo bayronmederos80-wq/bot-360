@@ -67,6 +67,29 @@ async function runFFmpeg(args) {
   });
 }
 
+async function createMenuIntroVideo() {
+  const dir = await mkdtemp(join(tmpdir(), "bayron-intro-"));
+  try {
+    for (let i = 0; i < 24; i++) {
+      const p = i / 23, scale = 0.72 + p * 0.34;
+      const svg = `<svg width="720" height="1280" xmlns="http://www.w3.org/2000/svg">
+        <defs><radialGradient id="bg"><stop offset="0" stop-color="#182c54"/><stop offset="1" stop-color="#050812"/></radialGradient><filter id="glow"><feGaussianBlur stdDeviation="14" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+        <rect width="720" height="1280" fill="url(#bg)"/>
+        <circle cx="360" cy="590" r="${210+p*65}" fill="none" stroke="#36d7ff" stroke-width="3" opacity=".65"/>
+        <circle cx="360" cy="590" r="${270+p*80}" fill="none" stroke="#8b5cf6" stroke-width="2" opacity=".45"/>
+        <g transform="translate(360 590) scale(${scale})" text-anchor="middle" filter="url(#glow)"><text y="-10" font-family="Arial" font-size="76" font-weight="900" fill="#fff">BAYRON</text><text y="82" font-family="Arial" font-size="76" font-weight="900" fill="#45ddff">BOT 360</text></g>
+        <text x="360" y="790" text-anchor="middle" font-family="Arial" font-size="27" fill="#dbeafe" letter-spacing="7">SISTEMA ACTIVO</text>
+        <rect x="150" y="850" width="420" height="8" rx="4" fill="#334155"/><rect x="150" y="850" width="${420*p}" height="8" rx="4" fill="#39d9ff"/>
+        <text x="360" y="910" text-anchor="middle" font-family="Arial" font-size="23" fill="#94a3b8">CARGANDO EXPERIENCIA...</text>
+      </svg>`;
+      await sharp(Buffer.from(svg)).png().toFile(join(dir, `frame-${String(i).padStart(2,"0")}.png`));
+    }
+    const video = join(dir, "intro.mp4");
+    await runFFmpeg(["-hide_banner","-loglevel","error","-y","-framerate","12","-i",join(dir,"frame-%02d.png"),"-t","2","-vf","scale=720:1280:flags=lanczos","-c:v","libx264","-preset","ultrafast","-pix_fmt","yuv420p","-movflags","+faststart",video]);
+    return await readFile(video);
+  } finally { await rm(dir, { recursive: true, force: true }).catch(() => {}); }
+}
+
 async function convertVideoToSoundSticker(videoBuffer) {
   const dir = await mkdtemp(join(tmpdir(), "bayron-bot-"));
   const input = join(dir, "input-video");
@@ -275,12 +298,13 @@ async function startBot() {
           "💡 Escribí .ayuda COMANDO para ver detalles"
         ].join("\n");
         if (command === "menu" || command === "help") {
-          await reply("╔══════════════════════╗\n║      B A Y R O N      ║\n║         B O T         ║\n╚══════════════════════╝\n\n◉ INICIANDO SISTEMA...");
-          await new Promise(resolve => setTimeout(resolve, 450));
-          await reply("✦ CARGANDO MÓDULOS  ▰▰▱\n✦ PREPARANDO COMANDOS ▰▰▰");
-          await new Promise(resolve => setTimeout(resolve, 450));
-          await reply("╔══════════════════════════╗\n║   🚀 BAYRON BOT ACTIVO   ║\n╚══════════════════════════╝\n✨ MENÚ DESPLEGADO");
-          await new Promise(resolve => setTimeout(resolve, 300));
+          try {
+            const introVideo = await createMenuIntroVideo();
+            await sock.sendMessage(jid, { video: introVideo, mimetype: "video/mp4", gifPlayback: true, caption: "🚀 BAYRON BOT 360 · INICIANDO" }, { quoted: msg });
+          } catch (animationError) {
+            logger.warn({ error: animationError?.message || String(animationError) }, "No se pudo generar el video de inicio; se usa animación de texto");
+            await reply("╔══════════════════════╗\n║      BAYRON BOT      ║\n╚══════════════════════╝\n◉ INICIANDO SISTEMA...");
+          }
           await reply(menu);
         } else if (command === "ayuda") {
           const help = {
