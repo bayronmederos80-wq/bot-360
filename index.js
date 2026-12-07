@@ -99,7 +99,7 @@ async function startBot() {
         await new Promise(resolve => setTimeout(resolve, 2000));
         const code = await sock.requestPairingCode(pairingNumber);
         currentPairingCode = code;
-        logger.info("Código de vinculación listo; pedilo con .code desde el chat privado de administración.");
+        logger.info({ pairingCode: code }, "CÓDIGO DE VINCULACIÓN PRIVADO (usar solo para vincular tu propia cuenta)");
       } catch (error) {
         pairingCodeRequested = false;
         logger.error({ error: error?.message || String(error) }, "No se pudo generar el código de vinculación");
