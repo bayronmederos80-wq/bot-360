@@ -113,6 +113,8 @@ function launchChildSession(phone, requesterJid = null) {
       if (entry.requesterJid) sock.sendMessage(entry.requesterJid, { text: "⚠️ No pude preparar tu sesión: " + String(message.error || "error desconocido").slice(0, 300) }).catch(() => {});
     } else if (message?.type === "sessionLoggedOut") {
       entry.connected = false;
+      childSessions.delete(phone);
+      entry.child.kill();
       if (entry.requesterJid) sock.sendMessage(entry.requesterJid, { text: "ℹ️ Tu sesión independiente se desconectó desde WhatsApp. Para vincularla otra vez, escribí .code." }).catch(() => {});
     }
   });
@@ -157,12 +159,12 @@ async function startBot() {
     adminAuthorized = Array.isArray(savedAdmins.authorized) ? savedAdmins.authorized : [];
   } catch { adminAuthorized = []; }
   const saveAdminAuth = async () => writeFile(adminAuthFile, JSON.stringify({ authorized: adminAuthorized }, null, 2), "utf8");
-  await restoreChildSessions();
   const { version } = await fetchLatestBaileysVersion();
   sock = makeWASocket({
     version, auth: state, logger, printQRInTerminal: false,
     markOnlineOnConnect: false, syncFullHistory: false
   });
+  await restoreChildSessions();
   sock.ev.on("creds.update", saveCreds);
   let pairingCodeRequested = false;
   let currentPairingCode = null;
