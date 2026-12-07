@@ -47,9 +47,13 @@ async function runFFmpeg(args) {
   await new Promise((resolve, reject) => {
     const child = spawn(ffmpegPath, args, { stdio: ["ignore", "ignore", "pipe"] });
     let stderr = "";
+    const timeout = setTimeout(() => child.kill("SIGKILL"), 45000);
     child.stderr.on("data", chunk => { stderr += chunk.toString(); if (stderr.length > 12000) stderr = stderr.slice(-12000); });
-    child.on("error", reject);
-    child.on("close", code => code === 0 ? resolve() : reject(new Error(stderr || "FFmpeg terminó con error.")));
+    child.on("error", error => { clearTimeout(timeout); reject(error); });
+    child.on("close", code => {
+      clearTimeout(timeout);
+      code === 0 ? resolve() : reject(new Error(stderr || "FFmpeg terminó con error o superó el tiempo límite."));
+    });
   });
 }
 
@@ -173,7 +177,7 @@ async function startBot() {
             "8ball": "Pregunta algo: .8ball ¿va a salir bien?",
             elegir: "Elige entre opciones separadas por |: .elegir pizza | empanadas",
             sticker: "Respondé a una imagen con .sticker.",
-            code: "Muestra información general de vinculación, nunca códigos privados.",
+            code: "Entrega el código de vinculación solo en el chat privado del administrador y mientras el bot no esté vinculado.",
             qr: "Muestra el estado general de vinculación, nunca un QR privado."
           };
           await reply(help[(args[0] || "").toLowerCase()] || "Usá .menu para ver los comandos disponibles.");
@@ -303,6 +307,7 @@ async function startBot() {
             await reply("🔐 Código de vinculación de WhatsApp: " + currentPairingCode + "\nIngresalo en WhatsApp > Dispositivos vinculados > Vincular con número de teléfono. No lo compartas.");
           } else if (pairingNumber) {
             const code = await sock.requestPairingCode(pairingNumber);
+            pairingCodeRequested = true;
             currentPairingCode = code;
             await reply("🔐 Código de vinculación de WhatsApp: " + code + "\nIngresalo en WhatsApp > Dispositivos vinculados > Vincular con número de teléfono. No lo compartas.");
           } else {
@@ -315,7 +320,7 @@ async function startBot() {
             await reply("⛔ Comando exclusivo del administrador.");
             continue;
           }
-          await reply("👑 ADMIN BAYRON BOT\n.ping — estado\n.info — información\n.menu — comandos disponibles\n.code — estado seguro de vinculación");
+          await reply("👑 ADMIN BAYRON BOT\n.ping — estado\n.info — información\n.menu — comandos disponibles\n.code — código de vinculación privado (solo si falta vincular)");
         }
 
       } catch (error) {
