@@ -18,7 +18,7 @@ import { sendSoundSticker } from "./sound-sticker.js";
 const logger = pino({ level: process.env.LOG_LEVEL || "info" });
 const admins = new Set((process.env.ADMIN_NUMBERS || "").split(",").map(v => v.replace(/\D/g, "")).filter(Boolean));
 const pairingNumber = (process.env.PAIRING_NUMBER || "").replace(/\D/g, "");
-const accessFile = "./auth_info/bot-access.json";
+const accessFile = "./bot-access.json";
 let accessState = { authorized: [], pending: {} };
 let sock;
 
@@ -84,7 +84,7 @@ async function convertVideoToSoundSticker(videoBuffer) {
 }
 
 async function startBot() {
-  const { state, saveCreds } = await useMultiFileAuthState("./auth_info");
+  const { state, saveCreds } = await useMultiFileAuthState("./wa_auth");
   try {
     const saved = JSON.parse(await readFile(accessFile, "utf8"));
     accessState = { authorized: Array.isArray(saved.authorized) ? saved.authorized : [], pending: saved.pending && typeof saved.pending === "object" ? saved.pending : {} };
