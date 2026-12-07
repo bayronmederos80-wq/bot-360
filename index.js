@@ -93,12 +93,12 @@ async function convertVideoToSoundSticker(videoBuffer) {
 
 function launchChildSession(phone, requesterJid = null) {
   const existing = childSessions.get(phone);
-  if (existing && !existing.child.killed) {
-    if (requesterJid) sock.sendMessage(requesterJid, { text: existing.connected
-      ? "✅ Tu sesión independiente ya está vinculada. Escribí .menu desde esa cuenta."
-      : "⏳ Tu sesión ya está preparando el código. Esperá unos segundos y volvé a escribir .code si no llega." }).catch(() => {});
+  if (existing && !existing.child.killed && existing.connected) {
+    if (requesterJid) sock.sendMessage(requesterJid, { text: "✅ Tu sesión independiente ya está vinculada. Escribí .menu desde esa cuenta." }).catch(() => {});
     return existing;
   }
+  if (existing && !existing.child.killed) existing.child.kill();
+  childSessions.delete(phone);
   const workerPath = fileURLToPath(new URL("./session-worker.js", import.meta.url));
   const child = fork(workerPath, [phone, dataDir], { env: process.env, stdio: ["ignore", "ignore", "ignore", "ipc"] });
   const entry = { child, connected: false, requesterJid };
@@ -111,6 +111,8 @@ function launchChildSession(phone, requesterJid = null) {
       if (entry.requesterJid) sock.sendMessage(entry.requesterJid, { text: "✅ Tu WhatsApp quedó vinculado a una sesión independiente. Escribí .menu desde esa cuenta para ver tus comandos personales." }).catch(() => {});
     } else if (["pairingError", "workerError"].includes(message?.type)) {
       if (entry.requesterJid) sock.sendMessage(entry.requesterJid, { text: "⚠️ No pude preparar tu sesión: " + String(message.error || "error desconocido").slice(0, 300) }).catch(() => {});
+      childSessions.delete(phone);
+      entry.child.kill();
     } else if (message?.type === "sessionLoggedOut") {
       entry.connected = false;
       childSessions.delete(phone);
