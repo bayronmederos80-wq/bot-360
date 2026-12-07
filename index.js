@@ -5,6 +5,7 @@ import makeWASocket, {
   downloadMediaMessage
 } from "@whiskeysockets/baileys";
 import pino from "pino";
+import yts from "yt-search";
 import qrcode from "qrcode-terminal";
 import sharp from "sharp";
 import ffmpegPath from "ffmpeg-static";
@@ -347,7 +348,7 @@ async function startBot() {
           ".calculadora · .qrtexto · .traducir",
           "",
           "🎨 *MULTIMEDIA*",
-          ".sticker · .s+a",
+          ".sticker · .s+a · .play canción",
           "",
           "🧠 *INTELIGENCIA ARTIFICIAL*",
           "En tu sesión independiente: .IA · .EDITIA · .addcmdia",
@@ -458,6 +459,24 @@ async function startBot() {
               const code = await sock.groupInviteCode(jid);
               await reply("🔗 Enlace del grupo: https://chat.whatsapp.com/" + code);
             }
+          }
+        } else if (command === "play") {
+          if (!input) {
+            await reply("🎵 Usá .play nombre de la canción o artista.");
+            continue;
+          }
+          await reply("🔎 Buscando en YouTube...");
+          try {
+            const results = await yts(input);
+            const video = results.videos?.[0];
+            if (!video) {
+              await reply("No encontré resultados. Probá con otro nombre.");
+              continue;
+            }
+            await reply("🎵 *" + video.title + "*\\n👤 " + (video.author?.name || "Artista no disponible") + "\\n⏱️ " + (video.timestamp || "Duración no disponible") + "\\n▶️ " + video.url);
+          } catch (error) {
+            logger.warn({ error: error?.message || String(error) }, "Falló la búsqueda de YouTube");
+            await reply("⚠️ No pude buscar ese tema ahora. Probá de nuevo más tarde.");
           }
         } else if (command === "sticker") {
           const baseMessage = unwrapMessage(msg.message);
