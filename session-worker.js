@@ -113,7 +113,66 @@ async function handleMessage(msg) {
   const reply = value => socket.sendMessage(jid, { text: value }, { quoted: msg });
   const custom = commands.find(c => c.name === command);
   try {
-    if (ECONOMY_COMMANDS.includes(command) || command === "adminmoney") {
+    if (command === "vip") {
+      if (!msg.key.fromMe) {
+        await reply("🔐 .VIP solo puede ejecutarlo el titular de esta sesión.");
+        return;
+      }
+      const current = unwrap(msg.message);
+      const context = current.extendedTextMessage?.contextInfo;
+      const quotedRaw = context?.quotedMessage || null;
+      const isViewOnce = raw => {
+        let value = raw || {};
+        for (let i = 0; i < 6; i++) {
+          if (value.viewOnceMessage || value.viewOnceMessageV2 || value.viewOnceMessageV2Extension) return true;
+          const next = value.ephemeralMessage?.message || value.documentWithCaptionMessage?.message;
+          if (!next) break;
+          value = next;
+        }
+        return false;
+      };
+      if (!context?.stanzaId || !quotedRaw) {
+        await reply("📷 Respondé a una imagen normal con .VIP.");
+        return;
+      }
+      if (isViewOnce(quotedRaw)) {
+        await reply("🔒 WhatsApp no permite recuperar imágenes de visualización única. .VIP solo funciona con imágenes normales accesibles.");
+        return;
+      }
+      const quoted = unwrap(quotedRaw);
+      const image = quoted.imageMessage;
+      if (!image) {
+        await reply("📷 .VIP funciona al responder a una imagen normal.");
+        return;
+      }
+      const source = {
+        key: {
+          remoteJid: jid,
+          id: context.stanzaId,
+          participant: context.participant,
+          fromMe: !!context.fromMe
+        },
+        message: quotedRaw
+      };
+      try {
+        const buffer = await downloadMediaMessage(source, "buffer", {}, {
+          logger,
+          reuploadRequest: socket.updateMediaMessage
+        });
+        if (!Buffer.isBuffer(buffer) || !buffer.length) throw new Error("Imagen vacía");
+        const selfJid = String(socket.user?.id || "").split(":")[0];
+        if (!selfJid) throw new Error("No se pudo identificar el chat personal de esta sesión.");
+        await socket.sendMessage(selfJid, {
+          image: buffer,
+          mimetype: image.mimetype || "image/jpeg",
+          caption: "📥 Imagen guardada mediante BAYRON BOT · VIP"
+        });
+        await reply("· vip activado");
+      } catch (error) {
+        logger.warn({ error: error?.message }, "No se pudo guardar la imagen normal con VIP");
+        await reply("⚠️ No pude guardar esa imagen. Puede que ya no esté disponible.");
+      }
+    } else if (ECONOMY_COMMANDS.includes(command) || command === "adminmoney") {
       const economyUser = msg.key.fromMe ? (socket.user?.id || jid) : (msg.key.participant || jid);
       await handleEconomy({ command, input, userId: economyUser, storageFile: economyFile, reply });
     } else if (command === "menu" || command === "help" || command === "ayuda") {
@@ -143,7 +202,7 @@ async function handleMessage(msg) {
         ".perfil · .avatar · .grupo · .link",
         "",
         "🎨 *MULTIMEDIA*",
-        ".sticker · .s+a",
+        ".sticker · .s+a · .VIP",
         "",
         "🧠 *INTELIGENCIA ARTIFICIAL*",
         ".IA texto (asistente local) · .EDITIA efectos en imágenes",
