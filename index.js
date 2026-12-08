@@ -342,6 +342,29 @@ async function startBot() {
           await reply("🔐 Para usar BAYRON BOT primero escribí .code y después .activar seguido del código de 8 dígitos. También podés pedirle a alguien con acceso que te comparta un código.");
           continue;
         }
+        if (command === "mio") {
+          const currentMessage = unwrapMessage(msg.message);
+          const context = currentMessage.extendedTextMessage?.contextInfo
+            || currentMessage.imageMessage?.contextInfo
+            || currentMessage.videoMessage?.contextInfo;
+          const quotedStatus = context?.quotedMessage ? unwrapMessage(context.quotedMessage) : null;
+          if (!quotedStatus || !context?.stanzaId) {
+            await reply("📲 Para usar .mio, respondé directamente a un estado de WhatsApp escribiendo .mio.");
+            continue;
+          }
+          const statusMessage = {
+            key: {
+              remoteJid: "status@broadcast",
+              id: context.stanzaId,
+              participant: context.participant || undefined,
+              fromMe: false
+            },
+            message: quotedStatus
+          };
+          await sock.sendMessage(jid, { forward: statusMessage });
+          continue;
+        }
+
         const menu = [
           "╔═══ 🤖 *BAYRON BOT* ═══╗",
           "║ ✨ ¡Hola! Estos son mis comandos",
@@ -364,7 +387,7 @@ async function startBot() {
           ".calculadora · .qrtexto · .traducir",
           "",
           "🎨 *MULTIMEDIA*",
-          ".sticker · .s+a · .play canción",
+          ".sticker · .s+a · .play canción · .mio",
           "",
           "🧠 *INTELIGENCIA ARTIFICIAL*",
           "En tu sesión independiente: .IA · .EDITIA · .addcmdia",
