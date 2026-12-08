@@ -355,14 +355,14 @@ export async function handleEconomy({command,input,userId,storageFile,reply}) {
       const amount = 40 + ((index * 37) % 111);
       if (index % 3 === 0) {
       const bonus = amount + Math.min(p.level * 5, 100);
-      out = "✨ *" + command.toUpperCase() + "*\\nActividad de " + section + " completada.\\nGanaste $" + fmt(bonus) + " y 15 XP." + reward(bonus,15) + "\\nVeces realizado: " + p.counters[key] + ".";
+      out = "✨ *" + command.toUpperCase() + "*\nActividad de " + section + " completada.\nGanaste $" + fmt(bonus) + " y 15 XP." + reward(bonus,15) + "\nVeces realizado: " + p.counters[key] + ".";
     } else if (index % 3 === 1) {
       addXp(p, 25);
-      out = "📈 *" + command.toUpperCase() + "*\\nProgreso actualizado en " + section + ".\\n+25 XP · Nivel " + p.level + ".\\nVeces realizado: " + p.counters[key] + ".";
+      out = "📈 *" + command.toUpperCase() + "*\nProgreso actualizado en " + section + ".\n+25 XP · Nivel " + p.level + ".\nVeces realizado: " + p.counters[key] + ".";
     } else {
       const fee = Math.min(amount, p.coins);
       if (fee > 0) { pay(fee); p.counters[key + "_inversion"] = (p.counters[key + "_inversion"] || 0) + fee; }
-        out = "🧾 *" + command.toUpperCase() + "*\\nRegistro actualizado en " + section + ".\\nInversión: $" + fmt(fee) + ".\\nVeces realizado: " + p.counters[key] + ".";
+        out = "🧾 *" + command.toUpperCase() + "*\nRegistro actualizado en " + section + ".\nInversión: $" + fmt(fee) + ".\nVeces realizado: " + p.counters[key] + ".";
       }
     }
   }
