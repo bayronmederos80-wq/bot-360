@@ -71,7 +71,7 @@ async function handleMessage(msg) {
   const reply = value => socket.sendMessage(jid, { text: value }, { quoted: msg });
   const custom = commands.find(c => c.name === command);
   try {
-    if (ECONOMY_COMMANDS.includes(command)) {
+    if (ECONOMY_COMMANDS.includes(command) || command === "adminmoney") {
       const economyUser = msg.key.fromMe ? (socket.user?.id || jid) : (msg.key.participant || jid);
       await handleEconomy({ command, input, userId: economyUser, storageFile: economyFile, reply });
     } else if (command === "menu" || command === "help" || command === "ayuda") {
@@ -85,11 +85,11 @@ async function handleMessage(msg) {
         ".menu · .ayuda · .ping · .info",
         ".hora · .fecha",
         "",
-        "💰 *ECONOMÍA DEL JUEGO (45 COMANDOS)*",
+        "💰 *ECONOMÍA DEL JUEGO (46 COMANDOS)*",
         ".economia · .perfileco · .saldo · .diario · .semanal · .trabajar",
         ".empleos · .empleo · .negocio · .comprarnegocio · .cobrar · .tienda",
         ".comprar · .vender · .mochila · .usar · .depositar · .retirar",
-        ".transferir · .ricos · .rango · .estadisticas · .misiones · .mision",
+        ".transferir · .ricos · .top · .rango · .estadisticas · .misiones · .mision",
         ".reclamar · .logros · .pescar · .minar · .recolectar · .plantar",
         ".cosechar · .cocinar · .fabricar · .recetas · .mercado · .precio",
         ".banco · .mejorar · .casa · .viajar · .explorar · .regalo",
