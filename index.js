@@ -177,6 +177,29 @@ async function restoreChildSessions() {
   }
 }
 
+function escapeSvgText(value) {
+  return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\"/g, "&quot;").replace(/'/g, "&apos;");
+}
+
+async function createBratSticker(text, variant = 1) {
+  const words = String(text || "").trim().slice(0, 100).split(/\\s+/).filter(Boolean);
+  if (!words.length) throw new Error("Escribí un texto después del comando.");
+  const lines = [];
+  let line = "";
+  for (const word of words) {
+    const next = line ? line + " " + word : word;
+    if (next.length > 16 && line) { lines.push(line); line = word; } else line = next;
+  }
+  if (line) lines.push(line);
+  const shown = lines.slice(0, 4);
+  const fontSize = shown.length > 2 ? 58 : 72;
+  const yStart = 256 - ((shown.length - 1) * 42);
+  const fill = variant === 1 ? "#39ff14" : "#ffffff";
+  const textSvg = shown.map((lineText, i) => '<text x="256" y="' + (yStart + i * 84) + '" text-anchor="middle" dominant-baseline="middle" font-family="Arial Black, Arial, sans-serif" font-size="' + fontSize + '" font-weight="900" fill="#111111">' + escapeSvgText(lineText) + '</text>').join("");
+  const svg = '<svg width="512" height="512" xmlns="http://www.w3.org/2000/svg"><rect width="512" height="512" rx="28" fill="' + fill + '"/>' + textSvg + '</svg>';
+  return sharp(Buffer.from(svg)).webp({ quality: 90 }).toBuffer();
+}
+
 async function startBot() {
   await mkdir(dataDir, { recursive: true });
   const authDir = join(dataDir, "wa_auth");
@@ -563,6 +586,8 @@ async function startBot() {
             "8ball": "Pregunta algo: .8ball ¿va a salir bien?",
             elegir: "Elige entre opciones separadas por |: .elegir pizza | empanadas",
             sticker: "Respondé a una imagen con .sticker.",
+            brat: "Crea un sticker verde estilo Brat: .brat texto.",
+            brat2: "Crea un sticker estilo Brat con fondo blanco: .brat2 texto.",
             code: "Prepara una sesión independiente y genera un código real de vinculación de WhatsApp.",
             activar: "Activa el acceso con un código de 8 dígitos: .activar 12345678.",
             qr: "Muestra el estado general de vinculación, nunca un QR privado."
@@ -661,6 +686,13 @@ async function startBot() {
             logger.warn({ error: error?.message || String(error) }, "Falló la búsqueda de YouTube");
             await reply("⚠️ No pude buscar ese tema ahora. Probá de nuevo más tarde.");
           }
+        } else if (command === "brat" || command === "brat2") {
+          if (!input.trim()) {
+            await reply("✍️ Escribí el texto. Ejemplo: ." + command + " HOLA MUNDO");
+            continue;
+          }
+          const sticker = await createBratSticker(input, command === "brat" ? 1 : 2);
+          await sock.sendMessage(jid, { sticker });
         } else if (command === "sticker") {
           const baseMessage = unwrapMessage(msg.message);
           const quoted = baseMessage.extendedTextMessage?.contextInfo?.quotedMessage;
