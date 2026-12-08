@@ -299,7 +299,7 @@ export async function handleEconomy({command,input,userId,storageFile,reply}) {
   let out="";
   switch(command){
    case "adminmoney": p.coins+=200000; out="🎁 ¡Recibiste $200.000 de dinero virtual!\n💵 Nuevo efectivo: $"+fmt(p.coins); break;
-   case "economia": out="💰 *ECONOMÍA BAYRON*\nMoneda virtual del juego; no tiene valor real.\n\n"+ECONOMY_COMMANDS.map(x=>"."+x).join(" · ")+"\n\nEmpezás con $500. Usá .apodo para elegir cómo aparecer en el top, .bet para el minijuego de azar con monedas virtuales (máximo 25% por jugada), además de .diario, .trabajar y .misiones."; break;
+   case "economia": out="💰 *BAYRON BOT 360 — 225 COMANDOS*\nMoneda virtual del juego; no tiene valor real.\n\n"+Object.entries(COMMAND_SECTIONS).map(([section,commands])=>"📂 *"+section+" (45)*\\n"+commands.map(x=>"."+x).join(" · ")).join("\\n\\n")+"\\n\\nEmpezás con $500. El progreso se guarda por sesión independiente."; break;
    case "perfileco": out=profile(p); break;
    case "apodo": { if(!a){out="🏷️ Tu apodo actual es: *"+(p.nickname||"Sin apodo")+"*\nPara cambiarlo: .apodo nuevo_apodo\nPara borrarlo: .apodo borrar";} else if(["borrar","quitar","reset"].includes(a)){p.nickname="";out="✅ Tu apodo fue eliminado. En el top aparecerá tu identificador habitual.";} else {const nick=String(input||"").replace(/[\r\n\t]/g," ").replace(/\s+/g," ").trim();if(nick.length<2||nick.length>20||/[<>@]/.test(nick)){out="⚠️ El apodo debe tener entre 2 y 20 caracteres y no puede incluir @, < ni >.";}else{p.nickname=nick;out="🏷️ ¡Listo! Tu apodo ahora es *"+nick+"*. Se verá en tu perfil y en el top de economía.";} } break;}
    case "saldo": out="💵 Efectivo: $"+fmt(p.coins)+"\n🏦 Banco: $"+fmt(p.bank)+"\n💎 Patrimonio: $"+fmt(p.coins+p.bank); break;
