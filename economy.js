@@ -63,7 +63,8 @@ export async function handleEconomy({command,input,userId,storageFile,reply}) {
   const setCooldown=(key,ms)=>p.actions[key]=now()+ms;
   let out="";
   switch(command){
-   case "adminmoney": p.coins+=200000; out="🎁 ¡Recibiste $200.000 de dinero virtual!\n💵 Nuevo efectivo: $"+fmt(p.coins); break;\n   case "economia": out="💰 *ECONOMÍA BAYRON*\nMoneda virtual del juego; no tiene valor real.\n\n"+ECONOMY_COMMANDS.map(x=>"."+x).join(" · ")+"\n\nEmpezás con $500. Usá .diario, .trabajar y .misiones para progresar."; break;
+   case "adminmoney": p.coins+=200000; out="🎁 ¡Recibiste $200.000 de dinero virtual!\n💵 Nuevo efectivo: $"+fmt(p.coins); break;
+   case "economia": out="💰 *ECONOMÍA BAYRON*\nMoneda virtual del juego; no tiene valor real.\n\n"+ECONOMY_COMMANDS.map(x=>"."+x).join(" · ")+"\n\nEmpezás con $500. Usá .diario, .trabajar y .misiones para progresar."; break;
    case "perfileco": out=profile(p); break;
    case "saldo": out="💵 Efectivo: $"+fmt(p.coins)+"\n🏦 Banco: $"+fmt(p.bank)+"\n💎 Patrimonio: $"+fmt(p.coins+p.bank); break;
    case "diario": {const left=wait(p.dailyAt+86400000);if(left){out="⏳ Ya cobraste tu recompensa diaria. Volvé en "+timeText(left)+".";}else{p.streak++;p.dailyAt=now();out="🎁 Recompensa diaria: "+reward(250+Math.min(p.streak,7)*35,60)+"\nRacha: "+p.streak+" días."; }break;}
