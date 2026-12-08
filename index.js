@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomInt } from "node:crypto";
 import { sendSoundSticker } from "./sound-sticker.js";
-import { handleEconomy, ECONOMY_COMMANDS } from "./economy.js";
+import { handleEconomy, ECONOMY_COMMANDS, COMMAND_SECTIONS } from "./economy.js";
 
 const logger = pino({ level: process.env.LOG_LEVEL || "info" });
 const admins = new Set((process.env.ADMIN_NUMBERS || "").split(",").map(v => v.replace(/\D/g, "")).filter(Boolean));
@@ -354,15 +354,8 @@ async function startBot() {
           ".dado · .moneda · .8ball · .elegir",
           ".chiste · .reto · .compatibilidad",
           "",
-          "💰 *ECONOMÍA DEL JUEGO (48 COMANDOS)*",
-          ".economia · .perfileco · .saldo · .bet · .diario · .semanal · .trabajar",
-          ".empleos · .empleo · .negocio · .comprarnegocio · .cobrar · .tienda",
-          ".comprar · .vender · .mochila · .usar · .depositar · .retirar",
-          ".transferir · .ricos · .top · .rango · .estadisticas · .misiones · .mision · .apodo",
-          ".reclamar · .logros · .pescar · .minar · .recolectar · .plantar",
-          ".cosechar · .cocinar · .fabricar · .recetas · .mercado · .precio",
-          ".banco · .mejorar · .casa · .viajar · .explorar · .regalo",
-          ".donar · .pagar · .sueldo",
+          "💰 *ECONOMÍA DEL JUEGO — 225 COMANDOS*",
+          ...Object.entries(COMMAND_SECTIONS).flatMap(([section, commands]) => ["📂 *"+section+" (45 comandos)*", commands.map(name => "."+name).join(" · ")]),
           "",
           "🧰 *HERRAMIENTAS*",
           ".mayus · .minus · .reverse · .say",
