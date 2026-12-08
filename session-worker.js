@@ -7,7 +7,7 @@ import { mkdir, mkdtemp, readFile, writeFile, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sendSoundSticker } from "./sound-sticker.js";
-import { handleEconomy, ECONOMY_COMMANDS } from "./economy.js";
+import { handleEconomy, ECONOMY_COMMANDS, COMMAND_SECTIONS } from "./economy.js";
 
 const phone = (process.argv[2] || "").replace(/\D/g, "");
 const dataDir = process.argv[3] || process.env.DATA_DIR || "/data";
@@ -127,15 +127,8 @@ async function handleMessage(msg) {
         ".menu · .ayuda · .ping · .info",
         ".hora · .fecha",
         "",
-        "💰 *ECONOMÍA DEL JUEGO (48 COMANDOS)*",
-        ".economia · .perfileco · .saldo · .bet · .diario · .semanal · .trabajar",
-        ".empleos · .empleo · .negocio · .comprarnegocio · .cobrar · .tienda",
-        ".comprar · .vender · .mochila · .usar · .depositar · .retirar",
-        ".transferir · .ricos · .top · .rango · .estadisticas · .misiones · .mision · .apodo",
-        ".reclamar · .logros · .pescar · .minar · .recolectar · .plantar",
-        ".cosechar · .cocinar · .fabricar · .recetas · .mercado · .precio",
-        ".banco · .mejorar · .casa · .viajar · .explorar · .regalo",
-        ".donar · .pagar · .sueldo",
+        "💰 *ECONOMÍA DEL JUEGO — 225 COMANDOS*",
+        ...Object.entries(COMMAND_SECTIONS).flatMap(([section, commands]) => ["📂 *"+section+" (45 comandos)*", commands.map(name => "."+name).join(" · ")]),
         "",
         "🎲 *DIVERSIÓN*",
         ".dado · .moneda · .8ball",
