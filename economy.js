@@ -346,9 +346,14 @@ export async function handleEconomy({command,input,userId,storageFile,reply}) {
     const section = Object.entries(COMMAND_SECTIONS).find(([,commands]) => commands.includes(command))?.[0] || "Economía";
     const index = COMMAND_SECTIONS[section].indexOf(command);
     const key = "cmd_" + command.replace(/[^a-z0-9]/g,"");
-    p.counters[key] = (p.counters[key] || 0) + 1;
-    const amount = 40 + ((index * 37) % 111);
-    if (index % 3 === 0) {
+    const remaining = wait(p.actions[key] || 0);
+    if (remaining > 0) {
+      out = "⏳ Podés volver a usar ." + command + " en " + timeText(remaining) + ".";
+    } else {
+      p.actions[key] = now() + 600000;
+      p.counters[key] = (p.counters[key] || 0) + 1;
+      const amount = 40 + ((index * 37) % 111);
+      if (index % 3 === 0) {
       const bonus = amount + Math.min(p.level * 5, 100);
       out = "✨ *" + command.toUpperCase() + "*\\nActividad de " + section + " completada.\\nGanaste $" + fmt(bonus) + " y 15 XP." + reward(bonus,15) + "\\nVeces realizado: " + p.counters[key] + ".";
     } else if (index % 3 === 1) {
@@ -357,7 +362,8 @@ export async function handleEconomy({command,input,userId,storageFile,reply}) {
     } else {
       const fee = Math.min(amount, p.coins);
       if (fee > 0) { pay(fee); p.counters[key + "_inversion"] = (p.counters[key + "_inversion"] || 0) + fee; }
-      out = "🧾 *" + command.toUpperCase() + "*\\nRegistro actualizado en " + section + ".\\nInversión: $" + fmt(fee) + ".\\nVeces realizado: " + p.counters[key] + ".";
+        out = "🧾 *" + command.toUpperCase() + "*\\nRegistro actualizado en " + section + ".\\nInversión: $" + fmt(fee) + ".\\nVeces realizado: " + p.counters[key] + ".";
+      }
     }
   }
   await save(storageFile,db);
