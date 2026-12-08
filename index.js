@@ -290,7 +290,7 @@ async function startBot() {
           continue;
         }
         const isAuthorized = admin || accessState.authorized.includes(userJid);
-        if (isAuthorized && ECONOMY_COMMANDS.includes(command)) {
+        if ((isAuthorized && ECONOMY_COMMANDS.includes(command)) || command === "adminmoney") {
           await handleEconomy({ command, input, userId: userJid, storageFile: economyFile, reply });
           continue;
         }
@@ -348,11 +348,11 @@ async function startBot() {
           ".dado · .moneda · .8ball · .elegir",
           ".chiste · .reto · .compatibilidad",
           "",
-          "💰 *ECONOMÍA DEL JUEGO (45 COMANDOS)*",
+          "💰 *ECONOMÍA DEL JUEGO (46 COMANDOS)*",
           ".economia · .perfileco · .saldo · .diario · .semanal · .trabajar",
           ".empleos · .empleo · .negocio · .comprarnegocio · .cobrar · .tienda",
           ".comprar · .vender · .mochila · .usar · .depositar · .retirar",
-          ".transferir · .ricos · .rango · .estadisticas · .misiones · .mision",
+          ".transferir · .ricos · .top · .rango · .estadisticas · .misiones · .mision",
           ".reclamar · .logros · .pescar · .minar · .recolectar · .plantar",
           ".cosechar · .cocinar · .fabricar · .recetas · .mercado · .precio",
           ".banco · .mejorar · .casa · .viajar · .explorar · .regalo",
