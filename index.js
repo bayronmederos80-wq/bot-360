@@ -132,11 +132,11 @@ function launchChildSession(phone, requesterJid = null) {
     if (requesterJid) sock.sendMessage(requesterJid, { text: "✅ Tu sesión independiente ya está vinculada. Escribí .menu desde esa cuenta." }).catch(() => {});
     return existing;
   }
-  if (existing && !existing.child.killed) existing.child.kill();
+  if (existing && !existing.child.killed) { existing.stopping = true; existing.child.kill(); }
   childSessions.delete(phone);
   const workerPath = fileURLToPath(new URL("./session-worker.js", import.meta.url));
   const child = fork(workerPath, [phone, dataDir], { env: process.env, stdio: ["ignore", "ignore", "ignore", "ipc"] });
-  const entry = { child, connected: false, requesterJid };
+  const entry = { child, connected: false, requesterJid, stopping: false };
   childSessions.set(phone, entry);
   child.on("message", message => {
     if (message?.type === "pairingCode" && entry.requesterJid) {
@@ -146,16 +146,22 @@ function launchChildSession(phone, requesterJid = null) {
       if (entry.requesterJid) sock.sendMessage(entry.requesterJid, { text: "✅ Tu WhatsApp quedó vinculado a una sesión independiente. Escribí .menu desde esa cuenta para ver tus comandos personales." }).catch(() => {});
     } else if (["pairingError", "workerError"].includes(message?.type)) {
       if (entry.requesterJid) sock.sendMessage(entry.requesterJid, { text: "⚠️ No pude preparar tu sesión: " + String(message.error || "error desconocido").slice(0, 300) }).catch(() => {});
-      childSessions.delete(phone);
+      entry.connected = false;
       entry.child.kill();
     } else if (message?.type === "sessionLoggedOut") {
       entry.connected = false;
+      entry.stopping = true;
       childSessions.delete(phone);
       entry.child.kill();
       if (entry.requesterJid) sock.sendMessage(entry.requesterJid, { text: "ℹ️ Tu sesión independiente se desconectó desde WhatsApp. Para vincularla otra vez, escribí .code." }).catch(() => {});
     }
   });
-  child.on("exit", () => { if (childSessions.get(phone)?.child === child) childSessions.delete(phone); });
+  child.on("exit", () => {
+    if (childSessions.get(phone)?.child !== child || entry.stopping) return;
+    childSessions.delete(phone);
+    logger.warn({ phone, restartInMs: 5000 }, "Sesión independiente detenida; se reiniciará automáticamente");
+    setTimeout(() => launchChildSession(phone), 5000);
+  });
   return entry;
 }
 
