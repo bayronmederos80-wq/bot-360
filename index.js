@@ -180,7 +180,8 @@ async function restoreChildSessions() {
 async function startBot() {
   await mkdir(dataDir, { recursive: true });
   const authDir = join(dataDir, "wa_auth");
-  const resetMarker = join(dataDir, "wa_auth_reset_done");
+  const resetToken = String(process.env.RESET_WA_SESSION_TOKEN || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40);
+  const resetMarker = join(dataDir, resetToken ? "wa_auth_reset_" + resetToken : "wa_auth_reset_done");
   const resetOnceMarker = join(dataDir, "wa_auth_reset_once_done");
   const resetRequested = process.env.RESET_WA_SESSION_ONCE === "1";
   const activeResetMarker = resetRequested ? resetOnceMarker : resetMarker;
