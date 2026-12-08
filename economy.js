@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 export const ECONOMY_COMMANDS = [
-"economia","perfileco","saldo","diario","semanal","trabajar","empleos","empleo","negocio","comprarnegocio","cobrar","tienda","comprar","vender","mochila","usar","depositar","retirar","transferir","ricos","top","rango","estadisticas","misiones","mision","reclamar","logros","pescar","minar","recolectar","plantar","cosechar","cocinar","fabricar","recetas","mercado","precio","banco","mejorar","casa","viajar","explorar","regalo","donar","pagar","sueldo"
+"economia","perfileco","saldo","apodo","diario","semanal","trabajar","empleos","empleo","negocio","comprarnegocio","cobrar","tienda","comprar","vender","mochila","usar","depositar","retirar","transferir","ricos","top","rango","estadisticas","misiones","mision","reclamar","logros","pescar","minar","recolectar","plantar","cosechar","cocinar","fabricar","recetas","mercado","precio","banco","mejorar","casa","viajar","explorar","regalo","donar","pagar","sueldo"
 ];
 
 const JOBS = { aprendiz: { pay: 90, label: "Aprendiz" }, repartidor: { pay: 130, label: "Repartidor" }, pescador: { pay: 160, label: "Pescador" }, minero: { pay: 180, label: "Minero" }, programador: { pay: 260, label: "Programador" }, chef: { pay: 220, label: "Chef" } };
@@ -49,7 +49,7 @@ function takeItem(p,item,n=1){if((p.inventory[item]||0)<n)return false;p.invento
 function stat(p,key,n=1){p.counters[key]=(p.counters[key]||0)+n;}
 function targetId(input){return String(input||"").split(/\s+/)[0].replace(/\D/g,"");}
 function nameOf(id){return id.split("@")[0].slice(-5);}
-function profile(p){return "👤 *PERFIL ECONÓMICO*\nNivel: "+p.level+" · XP: "+p.xp+"/"+(p.level*500)+"\n💵 Efectivo: $"+fmt(p.coins)+"\n🏦 Banco: $"+fmt(p.bank)+"\n💼 Empleo: "+(JOBS[p.job]?.label||"Sin empleo")+"\n🏪 Negocio: nivel "+p.business+"\n🏠 Casa: nivel "+p.house+"\n🎒 Objetos: "+Object.values(p.inventory).reduce((a,b)=>a+b,0);}
+function profile(p){return "👤 *PERFIL ECONÓMICO*\nApodo: "+(p.nickname||"Sin apodo")+"\nNivel: "+p.level+" · XP: "+p.xp+"/"+(p.level*500)+"\n💵 Efectivo: $"+fmt(p.coins)+"\n🏦 Banco: $"+fmt(p.bank)+"\n💼 Empleo: "+(JOBS[p.job]?.label||"Sin empleo")+"\n🏪 Negocio: nivel "+p.business+"\n🏠 Casa: nivel "+p.house+"\n🎒 Objetos: "+Object.values(p.inventory).reduce((a,b)=>a+b,0);}
 export async function handleEconomy({command,input,userId,storageFile,reply}) {
  if(!ECONOMY_COMMANDS.includes(command) && command !== "adminmoney") return false;
  if(!userId || !storageFile) { await reply("⚠️ No pude identificar tu perfil económico."); return true; }
@@ -64,8 +64,9 @@ export async function handleEconomy({command,input,userId,storageFile,reply}) {
   let out="";
   switch(command){
    case "adminmoney": p.coins+=200000; out="🎁 ¡Recibiste $200.000 de dinero virtual!\n💵 Nuevo efectivo: $"+fmt(p.coins); break;
-   case "economia": out="💰 *ECONOMÍA BAYRON*\nMoneda virtual del juego; no tiene valor real.\n\n"+ECONOMY_COMMANDS.map(x=>"."+x).join(" · ")+"\n\nEmpezás con $500. Usá .diario, .trabajar y .misiones para progresar."; break;
+   case "economia": out="💰 *ECONOMÍA BAYRON*\nMoneda virtual del juego; no tiene valor real.\n\n"+ECONOMY_COMMANDS.map(x=>"."+x).join(" · ")+"\n\nEmpezás con $500. Usá .apodo para elegir cómo aparecer en el top, además de .diario, .trabajar y .misiones."; break;
    case "perfileco": out=profile(p); break;
+   case "apodo": { if(!a){out="🏷️ Tu apodo actual es: *"+(p.nickname||"Sin apodo")+"*\nPara cambiarlo: .apodo nuevo_apodo\nPara borrarlo: .apodo borrar";} else if(["borrar","quitar","reset"].includes(a)){p.nickname="";out="✅ Tu apodo fue eliminado. En el top aparecerá tu identificador habitual.";} else {const nick=String(input||"").replace(/[\r\n\t]/g," ").replace(/\s+/g," ").trim();if(nick.length<2||nick.length>20||/[<>@]/.test(nick)){out="⚠️ El apodo debe tener entre 2 y 20 caracteres y no puede incluir @, < ni >.";}else{p.nickname=nick;out="🏷️ ¡Listo! Tu apodo ahora es *"+nick+"*. Se verá en tu perfil y en el top de economía.";} } break;}
    case "saldo": out="💵 Efectivo: $"+fmt(p.coins)+"\n🏦 Banco: $"+fmt(p.bank)+"\n💎 Patrimonio: $"+fmt(p.coins+p.bank); break;
    case "diario": {const left=wait(p.dailyAt+86400000);if(left){out="⏳ Ya cobraste tu recompensa diaria. Volvé en "+timeText(left)+".";}else{p.streak++;p.dailyAt=now();out="🎁 Recompensa diaria: "+reward(250+Math.min(p.streak,7)*35,60)+"\nRacha: "+p.streak+" días."; }break;}
    case "semanal": {const left=wait(p.weeklyAt+604800000);if(left)out="⏳ Recompensa semanal disponible en "+timeText(left)+".";else{p.weeklyAt=now();out="🗓️ Premio semanal: "+reward(1800,300);}break;}
@@ -83,7 +84,7 @@ export async function handleEconomy({command,input,userId,storageFile,reply}) {
    case "depositar": if(!Number.isInteger(n)||n<1||!cost(n))out="Usá .depositar cantidad (tenés $"+fmt(p.coins)+").";else{pay(n);p.bank+=n;out="🏦 Depositaste $"+fmt(n)+".";}break;
    case "retirar": if(!Number.isInteger(n)||n<1||p.bank<n)out="Usá .retirar cantidad (tenés $"+fmt(p.bank)+" en el banco).";else{p.bank-=n;p.coins+=n;out="🏦 Retiraste $"+fmt(n)+".";}break;
    case "transferir": case "pagar": case "regalo": case "donar": {const id=targetId(input),amount=Number(parts[1]);if(!/^\d{8,15}$/.test(id)||!Number.isInteger(amount)||amount<1||amount>1000000||!cost(amount))out="Usá ."+command+" NUMERO cantidad. Solo transferí monedas virtuales a alguien que conozcas.";else if(id===String(userId).split("@")[0].replace(/\D/g,""))out="No podés transferirte a vos mismo.";else{const target=Object.keys(db).find(k=>k.split("@")[0].replace(/\D/g,"")===id);if(!target)out="Esa persona todavía no tiene perfil económico en esta sesión.";else{pay(amount);ensure(db,target).coins+=amount;out="✅ Transferiste $"+fmt(amount)+" a "+nameOf(target)+".";}}break;}
-   case "top": case "ricos": {const rows=Object.entries(db).map(([id,v])=>({id,total:(v.coins||0)+(v.bank||0)})).sort((x,y)=>y.total-x.total).slice(0,10);out="🏆 *TOP 10 PATRIMONIO*\n"+rows.map((v,i)=>(i+1)+". "+nameOf(v.id)+" — $"+fmt(v.total)).join("\n");break;}
+   case "top": case "ricos": {const rows=Object.entries(db).map(([id,v])=>({id,nickname:typeof v.nickname==="string"?v.nickname:"",total:(v.coins||0)+(v.bank||0)})).sort((x,y)=>y.total-x.total).slice(0,10);out="🏆 *TOP 10 PATRIMONIO*\n"+rows.map((v,i)=>(i+1)+". "+(v.nickname||nameOf(v.id))+" — $"+fmt(v.total)).join("\n");break;}
    case "rango": out="🏅 Tu rango es "+(p.level<3?"Principiante":p.level<7?"Emprendedor":p.level<15?"Magnate":"Leyenda")+". Nivel "+p.level+".";break;
    case "estadisticas": out="📊 *ESTADÍSTICAS*\nTurnos: "+(p.counters.work||0)+"\nPesca: "+(p.counters.fish||0)+"\nMinería: "+(p.counters.mine||0)+"\nRecolección: "+(p.counters.collect||0)+"\nXP: "+p.xp+"\nPatrimonio: $"+fmt(p.coins+p.bank);break;
    case "misiones": out="📜 *MISIONES*\n"+missionDefs.map((m,i)=>{const done=p.missionsDone.includes(m.id);return (i+1)+". "+m.label+" — "+(done?"Completada":(p.counters[m.id]||0)+"/"+m.target)+" · premio $"+m.reward;}).join("\n")+"\nReclamá con .reclamar número.";break;
