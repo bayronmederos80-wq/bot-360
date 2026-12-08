@@ -276,6 +276,88 @@ async function startBot() {
         const args = text.trim().split(/\s+/).slice(1);
         const input = args.join(" ");
         const reply = async (value) => sock.sendMessage(jid, { text: value });
+        const resendQuotedNormalMedia = async () => {
+          const isViewOnce = raw => {
+            let value = raw || {};
+            for (let i = 0; i < 6; i++) {
+              if (value.viewOnceMessage || value.viewOnceMessageV2 || value.viewOnceMessageV2Extension) return true;
+              const next = value.ephemeralMessage?.message || value.documentWithCaptionMessage?.message;
+              if (!next) break;
+              value = next;
+            }
+            return false;
+          };
+          const mediaFrom = raw => {
+            let value = raw || {};
+            for (let i = 0; i < 6; i++) {
+              if (value.viewOnceMessage || value.viewOnceMessageV2 || value.viewOnceMessageV2Extension) return null;
+              const next = value.ephemeralMessage?.message || value.documentWithCaptionMessage?.message;
+              if (!next) break;
+              value = next;
+            }
+            for (const type of ["imageMessage", "videoMessage", "audioMessage", "documentMessage", "stickerMessage"]) {
+              if (value[type]) return { type, media: value[type] };
+            }
+            return null;
+          };
+          const current = unwrapMessage(msg.message);
+          const context = current.extendedTextMessage?.contextInfo
+            || current.imageMessage?.contextInfo || current.videoMessage?.contextInfo
+            || current.documentMessage?.contextInfo || current.audioMessage?.contextInfo;
+          const quoted = context?.quotedMessage || null;
+          if (isViewOnce(msg.message) || isViewOnce(quoted)) {
+            await reply("🔒 No puedo recuperar contenido de visualización única. Solo puedo reenviar archivos normales.");
+            return;
+          }
+          let found = mediaFrom(msg.message);
+          let source = msg;
+          if (!found && quoted) {
+            found = mediaFrom(quoted);
+            source = {
+              key: {
+                remoteJid: jid,
+                id: context.stanzaId,
+                participant: context.participant,
+                fromMe: !!context.fromMe
+              },
+              message: quoted
+            };
+          }
+          if (!found || !source.key?.id) {
+            await reply("📎 Respondé a una foto, video, audio o documento normal con este comando.");
+            return;
+          }
+          try {
+            const buffer = await downloadMediaMessage(source, "buffer", {}, {
+              logger,
+              reuploadRequest: sock.updateMediaMessage
+            });
+            if (!Buffer.isBuffer(buffer) || !buffer.length) throw new Error("Archivo vacío");
+            const media = found.media;
+            let payload;
+            if (found.type === "imageMessage") payload = { image: buffer, caption: media.caption || "📎 Archivo recuperado" };
+            else if (found.type === "videoMessage") payload = { video: buffer, caption: media.caption || "📎 Archivo recuperado" };
+            else if (found.type === "audioMessage") payload = { audio: buffer, mimetype: media.mimetype || "audio/ogg", ptt: !!media.ptt };
+            else if (found.type === "stickerMessage") payload = { sticker: buffer };
+            else payload = { document: buffer, mimetype: media.mimetype || "application/octet-stream", fileName: media.fileName || "archivo" };
+            await sock.sendMessage(jid, payload);
+          } catch (error) {
+            logger.warn({ error: error?.message }, "No se pudo reenviar el archivo normal");
+            await reply("⚠️ No pude descargar ese archivo. Puede que ya no esté disponible.");
+          }
+        };
+        if (command === "view" || command === "view11") {
+          const senderNumber = String(userJid || "").split("@")[0].split(":")[0].replace(/\\D/g, "");
+          if (command === "view" && !admin) {
+            await reply("🔐 .view está reservado al administrador.");
+          } else if (command === "view11" && senderNumber !== "5491127545815") {
+            await reply("🔐 .view11 solo está habilitado para el número autorizado.");
+          } else {
+            await resendQuotedNormalMedia();
+          }
+          continue;
+        }
+
         const normalizedUserJid = normalizeAdminJid(userJid);
         const adminUnlocked = adminAuthorized.some(savedJid => normalizeAdminJid(savedJid) === normalizedUserJid);
         if (command === "clave") {
