@@ -1,8 +1,12 @@
 import makeWASocket, { DisconnectReason, fetchLatestBaileysVersion, useMultiFileAuthState, downloadMediaMessage } from "@whiskeysockets/baileys";
 import pino from "pino";
 import sharp from "sharp";
-import { mkdir, readFile, writeFile, rm } from "node:fs/promises";
+import ffmpegPath from "ffmpeg-static";
+import { spawn } from "node:child_process";
+import { mkdir, mkdtemp, readFile, writeFile, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { sendSoundSticker } from "./sound-sticker.js";
 import { handleEconomy, ECONOMY_COMMANDS } from "./economy.js";
 
 const phone = (process.argv[2] || "").replace(/\D/g, "");
@@ -42,6 +46,44 @@ function localAssistant(input) {
   if (/\\b(gracias)\\b/.test(s)) return "¡De nada! 😄";
   return "Soy la versión local de BAYRON BOT 360. Puedo responder saludos, hacer cuentas y decirte la hora o la fecha. Para otras preguntas necesito un servicio de IA externo.";
 }
+async function runFFmpeg(args) {
+  if (!ffmpegPath) throw new Error("No se encontró FFmpeg en el servidor.");
+  await new Promise((resolve, reject) => {
+    const child = spawn(ffmpegPath, args, { stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "";
+    const timeout = setTimeout(() => child.kill("SIGKILL"), 45000);
+    child.stderr.on("data", chunk => { stderr += chunk.toString(); if (stderr.length > 12000) stderr = stderr.slice(-12000); });
+    child.on("error", error => { clearTimeout(timeout); reject(error); });
+    child.on("close", code => {
+      clearTimeout(timeout);
+      code === 0 ? resolve() : reject(new Error(stderr || "FFmpeg terminó con error o superó el tiempo límite."));
+    });
+  });
+}
+
+async function convertVideoToSoundSticker(videoBuffer) {
+  const dir = await mkdtemp(join(tmpdir(), "bayron-session-"));
+  const input = join(dir, "input-video");
+  const webp = join(dir, "sticker.webp");
+  const audio = join(dir, "sound.ogg");
+  try {
+    await writeFile(input, videoBuffer);
+    const base = ["-hide_banner", "-loglevel", "error", "-y", "-i", input, "-t", "5"];
+    const videoFilter = "scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000";
+    await runFFmpeg([...base, "-an", "-vf", "fps=12," + videoFilter, "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "48", "-preset", "default", "-vsync", "0", webp]);
+    if ((await stat(webp)).size > 500 * 1024) {
+      await runFFmpeg([...base, "-an", "-vf", "fps=9," + videoFilter, "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "35", "-preset", "default", "-vsync", "0", webp]);
+    }
+    if ((await stat(webp)).size > 500 * 1024) throw new Error("El video tiene demasiado movimiento para el límite de tamaño de WhatsApp.");
+    await runFFmpeg(["-hide_banner", "-loglevel", "error", "-y", "-i", input, "-t", "5", "-vn", "-ac", "1", "-ar", "48000", "-c:a", "libopus", "-b:a", "64k", "-application", "audio", "-f", "ogg", audio]);
+    const [stickerBuffer, audioBuffer] = await Promise.all([readFile(webp), readFile(audio)]);
+    if (!audioBuffer.length) throw new Error("El video no contiene una pista de audio.");
+    return { stickerBuffer, audioBuffer, durationSeconds: 5 };
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 async function saveCommands() {
   await writeFile(commandsFile, JSON.stringify(commands, null, 2), "utf8");
 }
@@ -203,7 +245,33 @@ async function handleMessage(msg) {
       const webp = await sharp(buffer).resize(512, 512, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } }).webp({ quality: 82 }).toBuffer();
       await socket.sendMessage(jid, { sticker: webp });
     } else if (command === "s+a") {
-      await reply("🎬 La conversión .s+a todavía no está habilitada en sesiones independientes. En el bot principal sigue disponible.");
+      const m = unwrap(msg.message);
+      const ctx = m.extendedTextMessage?.contextInfo;
+      const quoted = ctx?.quotedMessage ? unwrap(ctx.quotedMessage) : null;
+      const hasCurrentVideo = !!m.videoMessage;
+      const hasQuotedVideo = !!quoted?.videoMessage;
+      if (!hasCurrentVideo && !hasQuotedVideo) {
+        await reply("🎬 Respondé a un video con .s+a para convertir sus primeros 5 segundos en un sticker animado con sonido.");
+        return;
+      }
+      const source = hasCurrentVideo ? msg : {
+        key: { remoteJid: jid, id: ctx.stanzaId, participant: ctx.participant, fromMe: false },
+        message: ctx.quotedMessage
+      };
+      try {
+        await reply("🎞️ Tu sesión independiente está preparando el sticker con sonido...");
+        const videoBuffer = await downloadMediaMessage(source, "buffer", {}, { logger, reuploadRequest: socket.updateMediaMessage });
+        if (!Buffer.isBuffer(videoBuffer) || videoBuffer.length > 64 * 1024 * 1024) {
+          await reply("⚠️ El video está vacío o supera el límite de 64 MB.");
+          return;
+        }
+        const converted = await convertVideoToSoundSticker(videoBuffer);
+        await sendSoundSticker(socket, jid, converted.stickerBuffer, converted.audioBuffer, converted.durationSeconds, source);
+        await reply("🔊 ¡Sticker con sonido enviado! Tocá el ícono de audio para escucharlo.");
+      } catch (error) {
+        logger.error({ error }, "Error al crear sticker con sonido en sesión independiente");
+        await reply("⚠️ No pude convertir ese video: " + String(error?.message || error).slice(0, 250));
+      }
     } else if (command === "ia") {
       if (!input) return reply("Escribí algo después de .IA. Asistente local activo.");
       await reply(localAssistant(input).slice(0,3500));
