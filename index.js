@@ -89,7 +89,7 @@ async function createMenuIntroVideo() {
         <rect width="720" height="1280" fill="url(#bg)"/>
         <circle cx="360" cy="590" r="${210+p*65}" fill="none" stroke="#36d7ff" stroke-width="3" opacity=".65"/>
         <circle cx="360" cy="590" r="${270+p*80}" fill="none" stroke="#8b5cf6" stroke-width="2" opacity=".45"/>
-        <g transform="translate(360 590) scale(${scale})" text-anchor="middle" filter="url(#glow)"><text y="-10" font-family="Arial" font-size="76" font-weight="900" fill="#fff">BAYRON</text><text y="82" font-family="Arial" font-size="76" font-weight="900" fill="#45ddff">BOT 360</text></g>
+        <g transform="translate(360 590) scale(${scale})" text-anchor="middle" filter="url(#glow)"><text y="-10" font-family="Arial" font-size="76" font-weight="900" fill="#fff">BAYBOT</text><text y="82" font-family="Arial" font-size="76" font-weight="900" fill="#45ddff">BOT 360</text></g>
         <text x="360" y="790" text-anchor="middle" font-family="Arial" font-size="27" fill="#dbeafe" letter-spacing="7">SISTEMA ACTIVO</text>
         <rect x="150" y="850" width="420" height="8" rx="4" fill="#334155"/><rect x="150" y="850" width="${420*p}" height="8" rx="4" fill="#39d9ff"/>
         <text x="360" y="910" text-anchor="middle" font-family="Arial" font-size="23" fill="#94a3b8">CARGANDO EXPERIENCIA...</text>
@@ -282,7 +282,7 @@ async function startBot() {
         if (owner) {
           const deletedIn = jid?.endsWith("@g.us") ? "un grupo" : "un chat privado";
           const by = msg.key.participant ? "Un participante del grupo" : "Un contacto";
-          sock.sendMessage(owner, { text: "🕵️ *BAYRON SECRET · ANTIDELETE*\nSe detectó que eliminaron un mensaje en " + deletedIn + ".\n" + by + ".\nNo se guarda ni recupera el contenido eliminado." }).catch(error => logger.warn({ error: error?.message }, "No se pudo enviar aviso antidelete"));
+          sock.sendMessage(owner, { text: "🕵️ *BAYBOT SECRET · ANTIDELETE*\nSe detectó que eliminaron un mensaje en " + deletedIn + ".\n" + by + ".\nNo se guarda ni recupera el contenido eliminado." }).catch(error => logger.warn({ error: error?.message }, "No se pudo enviar aviso antidelete"));
         }
         continue;
       }
@@ -475,11 +475,11 @@ async function startBot() {
             const owner = String(userJid || "").split(":")[0];
             secretState = { enabled: true, ownerJid: owner.includes("@") ? owner : owner + "@s.whatsapp.net" };
             await saveSecretState();
-            await reply("🕶️ *BAYRON SECRET MODE ACTIVADO*\nAcceso exclusivo del administrador. Antidelete solo avisa cuando se elimina un mensaje; no conserva ni recupera su contenido.\nPara enviar un mensaje desde el número del bot: .anon NUMERO | MENSAJE");
+            await reply("🕶️ *BAYBOT SECRET MODE ACTIVADO*\nAcceso exclusivo del administrador. Antidelete solo avisa cuando se elimina un mensaje; no conserva ni recupera su contenido.\nPara enviar un mensaje desde el número del bot: .anon NUMERO | MENSAJE");
           } else if (["off", "desactivar", "apagar"].includes((args[0] || "").toLowerCase())) {
             secretState = { enabled: false, ownerJid: "" };
             await saveSecretState();
-            await reply("🔒 BAYRON SECRET MODE desactivado.");
+            await reply("🔒 BAYBOT SECRET MODE desactivado.");
           } else {
             await reply("🕶️ Estado: " + (secretState.enabled ? "ACTIVO" : "INACTIVO") + "\nUsá .secret on o .secret off.");
           }
