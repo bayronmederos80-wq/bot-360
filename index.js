@@ -899,7 +899,8 @@ async function pairMainSession(phone) {
   const until=Date.now()+30000;
   while(Date.now()<until && !primaryQrReady) await new Promise(resolve=>setTimeout(resolve,300));
   if (!sock || !primaryQrReady) throw new Error("WhatsApp todavía no está listo para vincular. Volvé a intentar en unos segundos.");
-  if (currentPairingCode && pairingNumber === phone) return { ok:true, connected:false, phone, code:currentPairingCode };
+  // Siempre pedir un código nuevo al pulsar el botón: el generado al arrancar puede haber vencido.
+  // No reutilizar currentPairingCode aunque coincida el número.
   const code=await sock.requestPairingCode(phone);
   currentPairingCode=code;
   return { ok:true, connected:false, phone, code };
