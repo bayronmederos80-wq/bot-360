@@ -24,7 +24,8 @@ Authenticated endpoints use `Authorization: Bearer <BAYBOT_API_TOKEN>`:
 - `GET /api/status`
 - `POST /api/bot/start`
 - `POST /api/bot/stop`
-- `POST /api/sessions/pair` with `{"phone":"54911..."}`
+- `POST /api/bot/pair` with `{"phone":"54911..."}` to relink the main bot session.
+- `POST /api/sessions/pair` with `{"phone":"54911..."}` to create an independent session.
 - `GET /api/commands`
 - `POST /api/commands` with `{"name":".saludo","description":"..."}`
 - `DELETE /api/commands/<name>`
