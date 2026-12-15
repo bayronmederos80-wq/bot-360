@@ -37,14 +37,14 @@ const textOf = msg => {
 };
 function localAssistant(input) {
   const q=String(input||"").trim(), s=q.toLowerCase();
-  if (/\\b(hola|buenas)\\b/.test(s)) return "¡Hola! 👋 Soy BAYRON BOT 360.";
-  if (/\\b(quien sos|quién sos|que sos|qué sos)\\b/.test(s)) return "Soy BAYRON BOT 360, un asistente local sin conexión a una API externa.";
+  if (/\\b(hola|buenas)\\b/.test(s)) return "¡Hola! 👋 Soy BAYBOT.";
+  if (/\\b(quien sos|quién sos|que sos|qué sos)\\b/.test(s)) return "Soy BAYBOT, un asistente local sin conexión a una API externa.";
   if (/\\bhora\\b/.test(s)) return "🕒 "+new Date().toLocaleTimeString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"});
   if (/\\b(fecha|día de hoy)\\b/.test(s)) return "📅 "+new Date().toLocaleDateString("es-AR",{timeZone:"America/Argentina/Buenos_Aires",dateStyle:"full"});
   const m=q.match(/^(-?\\d+(?:[.,]\\d+)?)\\s*([+*/-])\\s*(-?\\d+(?:[.,]\\d+)?)$/);
   if(m){const a=Number(m[1].replace(",",".")),b=Number(m[3].replace(",","."));const v=m[2]==="+"?a+b:m[2]==="-"?a-b:m[2]==="*"?a*b:b===0?null:a/b;return v===null?"No se puede dividir por cero.":"🧮 Resultado: "+v;}
   if (/\\b(gracias)\\b/.test(s)) return "¡De nada! 😄";
-  return "Soy la versión local de BAYRON BOT 360. Puedo responder saludos, hacer cuentas y decirte la hora o la fecha. Para otras preguntas necesito un servicio de IA externo.";
+  return "Soy la versión local de BAYBOT. Puedo responder saludos, hacer cuentas y decirte la hora o la fecha. Para otras preguntas necesito un servicio de IA externo.";
 }
 async function runFFmpeg(args) {
   if (!ffmpegPath) throw new Error("No se encontró FFmpeg en el servidor.");
@@ -165,7 +165,7 @@ async function handleMessage(msg) {
         await socket.sendMessage(selfJid, {
           image: buffer,
           mimetype: image.mimetype || "image/jpeg",
-          caption: "📥 Imagen guardada mediante BAYRON BOT · VIP"
+          caption: "📥 Imagen guardada mediante BAYBOT · VIP"
         });
         await reply("· vip activado");
       } catch (error) {
@@ -179,7 +179,7 @@ async function handleMessage(msg) {
       const customList = commands.length ? commands.map(c => "." + c.name + " — " + c.description).join("\n") : "Todavía no creaste comandos.";
       const menu = [
         "╔══════════════════════╗",
-        "║     BAYRON BOT 360  ║",
+        "║     BAYBOT  ║",
         "╚══════════════════════╝",
         "",
         "⚡ *COMANDOS GENERALES*",
@@ -217,7 +217,7 @@ async function handleMessage(msg) {
     } else if (command === "ping") {
       await reply("🏓 Tu sesión independiente está activa.");
     } else if (command === "info") {
-      await reply("🤖 BAYRON BOT 360\nSesión independiente activa.\n⚡ En línea y listo.");
+      await reply("🤖 BAYBOT\nSesión independiente activa.\n⚡ En línea y listo.");
     } else if (command === "hora") {
       await reply("🕒 " + new Date().toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" }));
     } else if (command === "fecha") {
