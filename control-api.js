@@ -16,7 +16,7 @@ const safeEqual = (a,b) => {
   const aa=Buffer.from(String(a||"")), bb=Buffer.from(String(b||""));
   return aa.length===bb.length && aa.length>0 && timingSafeEqual(aa,bb);
 };
-export function startControlApi({ token, port=process.env.PORT||3000, getStatus, startBot, stopBot, pairSession, listCommands, createCommand, deleteCommand }) {
+export function startControlApi({ token, port=process.env.PORT||3000, getStatus, startBot, stopBot, pairSession, pairMainSession, listCommands, createCommand, deleteCommand }) {
   if (!token || String(token).length < 32) {
     console.warn("BAYBOT control API disabled: configure BAYBOT_API_TOKEN (at least 32 characters).");
     return null;
@@ -31,6 +31,11 @@ export function startControlApi({ token, port=process.env.PORT||3000, getStatus,
       if(req.method==="GET" && url.pathname==="/api/status") return json(res,200,await getStatus());
       if(req.method==="POST" && url.pathname==="/api/bot/start") return json(res,200,await startBot());
       if(req.method==="POST" && url.pathname==="/api/bot/stop") return json(res,200,await stopBot());
+      if(req.method==="POST" && url.pathname==="/api/bot/pair") {
+        const body=await readBody(req); const phone=String(body.phone||"").replace(/\\D/g,"");
+        if(!/^\\d{8,15}$/.test(phone)) return json(res,400,{error:"Número inválido. Incluí el código de país."});
+        return json(res,200,await pairMainSession(phone));
+      }
       if(req.method==="POST" && url.pathname==="/api/sessions/pair") {
         const body=await readBody(req); const phone=String(body.phone||"").replace(/\D/g,"");
         if(!/^\d{8,15}$/.test(phone)) return json(res,400,{error:"Número inválido. Incluí el código de país."});
