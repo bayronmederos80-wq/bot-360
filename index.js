@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { randomInt } from "node:crypto";
 import { sendSoundSticker } from "./sound-sticker.js";
 import { handleEconomy, ECONOMY_COMMANDS, COMMAND_SECTIONS } from "./economy.js";
+import { startControlApi } from "./control-api.js";
 
 const logger = pino({ level: process.env.LOG_LEVEL || "info" });
 const admins = new Set((process.env.ADMIN_NUMBERS || "").split(",").map(v => v.replace(/\D/g, "")).filter(Boolean));
@@ -33,6 +34,11 @@ let adminAuthorized = [];
 let secretState = { enabled: false, ownerJid: "" };
 let accessState = { authorized: [], pending: {} };
 let sock;
+let botStarted = false;
+let isStopping = false;
+const pairingCodes = new Map();
+const customCommandsFile = join(dataDir, "custom-commands.json");
+let customCommands = [];
 
 const normalizeAdminJid = (jid = "") => {
   const value = String(jid || "").split(":")[0];
@@ -139,8 +145,11 @@ function launchChildSession(phone, requesterJid = null) {
   const entry = { child, connected: false, requesterJid, stopping: false };
   childSessions.set(phone, entry);
   child.on("message", message => {
-    if (message?.type === "pairingCode" && entry.requesterJid) {
+    if (message?.type === "pairingCode") {
+      pairingCodes.set(phone, message.code);
+      if (entry.requesterJid) {
       sock.sendMessage(entry.requesterJid, { text: "🔐 *CÓDIGO DE VINCULACIÓN DE TU SESIÓN*\\n\\n*" + message.code + "*\\n\\nEn tu WhatsApp, abrí Dispositivos vinculados → Vincular un dispositivo → Vincular con número de teléfono e ingresá este código.\\n\\n⚠️ No compartas este código. Es para vincular tu propio WhatsApp." }).catch(error => logger.error({ error }, "No se pudo entregar el código"));
+      }
     } else if (message?.type === "sessionOpen") {
       entry.connected = true;
       if (entry.requesterJid) sock.sendMessage(entry.requesterJid, { text: "✅ Tu WhatsApp quedó vinculado a una sesión independiente. Escribí .menu desde esa cuenta para ver tus comandos personales." }).catch(() => {});
@@ -201,6 +210,8 @@ async function createBratSticker(text, variant = 1) {
 }
 
 async function startBot() {
+  if (botStarted) return { ok: true, status: "already_running" };
+  isStopping = false;
   await mkdir(dataDir, { recursive: true });
   const authDir = join(dataDir, "wa_auth");
   const resetToken = String(process.env.RESET_WA_SESSION_TOKEN || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40);
@@ -239,6 +250,8 @@ async function startBot() {
     version, auth: state, logger, printQRInTerminal: false,
     markOnlineOnConnect: false, syncFullHistory: false
   });
+  botStarted = true;
+  try { customCommands = JSON.parse(await readFile(customCommandsFile, "utf8")); if (!Array.isArray(customCommands)) customCommands = []; } catch { customCommands = []; }
   await restoreChildSessions();
   sock.ev.on("creds.update", saveCreds);
   let pairingCodeRequested = false;
@@ -263,10 +276,11 @@ async function startBot() {
     }
     if (connection === "open") { currentPairingCode = null; logger.info("BAYBOT conectado correctamente"); }
     if (connection === "close") {
+      if (isStopping) { botStarted = false; sock = undefined; return; }
       const statusCode = lastDisconnect?.error?.output?.statusCode;
       const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
       logger.warn({ statusCode, shouldReconnect }, "Conexión cerrada");
-      if (shouldReconnect) setTimeout(() => startBot().catch(error => logger.error(error)), 3000);
+      if (shouldReconnect) { botStarted = false; setTimeout(() => startBot().catch(error => logger.error(error)), 3000); }
       else logger.error("Sesión cerrada. Se requiere una nueva vinculación.");
     }
   });
@@ -443,6 +457,15 @@ async function startBot() {
           continue;
         }
 
+        const custom = customCommands.find(item => item.name === command);
+        if (custom) {
+          if (custom.action === "reply") await reply(custom.response || "¡Hola!");
+          else if (custom.action === "date") await reply(new Date().toLocaleDateString("es-AR", { dateStyle: "full" }));
+          else if (custom.action === "time") await reply(new Date().toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" }));
+          else if (custom.action === "random") await reply("🎲 " + Math.floor(Math.random() * 100));
+          else await reply("Este comando todavía no tiene una acción compatible.");
+          continue;
+        }
         const normalizedUserJid = normalizeAdminJid(userJid);
         const adminUnlocked = adminAuthorized.some(savedJid => normalizeAdminJid(savedJid) === normalizedUserJid);
         if (command === "clave") {
@@ -787,6 +810,66 @@ async function startBot() {
   });
 }
 
+async function saveCustomCommands() {
+  await mkdir(dataDir, { recursive: true });
+  await writeFile(customCommandsFile, JSON.stringify(customCommands, null, 2), "utf8");
+}
+function buildCustomCommand({ name, description }) {
+  const safeName=String(name||"").replace(/^\./,"").toLowerCase();
+  const text=String(description||"").trim();
+  if (!/^[a-z0-9_]{2,18}$/.test(safeName)) throw new Error("Nombre inválido: usá de 2 a 18 letras, números o guion bajo.");
+  if (text.length<8 || text.length>500) throw new Error("Explicá la función en 8 a 500 caracteres.");
+  const reserved=["menu","help","ping","info","code","qr","clave","activar","admin","adminbyma","secret","anon","vip","view","view11","mio","s+a","sticker","ia","editia","addcmdia"];
+  if (reserved.includes(safeName) || ECONOMY_COMMANDS.includes(safeName)) throw new Error("Ese nombre está reservado.");
+  const lower=text.toLowerCase();
+  let action="reply", response="";
+  const responseMatch=text.match(/(?:responda|responder|diga|decir|conteste|env[ií]e|enviar)\s+["“]?(.+?)["”]?$/i);
+  if (/\b(fecha|día de hoy)\b/.test(lower)) action="date";
+  else if (/\bhora\b/.test(lower)) action="time";
+  else if (/\b(azar|aleatorio|random)\b/.test(lower)) action="random";
+  else if (responseMatch) response=responseMatch[1].trim().slice(0,500);
+  else if (/\b(saludo|bienvenida|bienvenido)\b/.test(lower)) response="¡Bienvenido/a al grupo! 👋";
+  else throw new Error("Por ahora puedo crear respuestas, saludos, fecha, hora o números aleatorios. Describí una de esas acciones.");
+  return { name:safeName, description:text, action, response, enabled:true, createdAt:new Date().toISOString() };
+}
+async function pairSession(phone) {
+  const existing=childSessions.get(phone);
+  if (existing?.connected) return { ok:true, connected:true, phone };
+  pairingCodes.delete(phone);
+  launchChildSession(phone);
+  const until=Date.now()+30000;
+  while(Date.now()<until) {
+    const code=pairingCodes.get(phone);
+    if(code) { pairingCodes.delete(phone); return { ok:true, connected:false, phone, code }; }
+    await new Promise(resolve=>setTimeout(resolve,400));
+  }
+  throw new Error("WhatsApp no entregó un código a tiempo. Revisá el número y volvé a intentarlo.");
+}
+async function stopBot() {
+  if (!botStarted) return { ok:true, status:"already_stopped" };
+  isStopping=true;
+  try { if (sock?.end) sock.end(new Error("Detenido desde el panel BAYBOT")); else sock?.ws?.close(); } catch {}
+  try { sock?.ws?.close(); } catch {}
+  await new Promise(resolve=>setTimeout(resolve,700));
+  botStarted=false; sock=undefined;
+  return { ok:true, status:"stopped" };
+}
+function apiStatus() {
+  return { ok:true, name:"BAYBOT", mainBot:botStarted ? (sock?.user ? "connected" : "connecting") : "stopped",
+    whatsapp: sock?.user ? { id:String(sock.user.id||"").split(":")[0] } : null,
+    independentSessions:[...childSessions.entries()].map(([phone,entry])=>({ phone,connected:entry.connected })),
+    customCommands:customCommands.length };
+}
+startControlApi({
+  token:process.env.BAYBOT_API_TOKEN,
+  getStatus:async()=>apiStatus(),
+  startBot:async()=>{ await startBot(); return apiStatus(); },
+  stopBot,
+  pairSession,
+  listCommands:async()=>customCommands,
+  createCommand:async body=>{ const item=buildCustomCommand(body); customCommands=customCommands.filter(x=>x.name!==item.name); customCommands.push(item); await saveCustomCommands(); return {ok:true,command:item}; },
+  deleteCommand:async name=>{ const before=customCommands.length; customCommands=customCommands.filter(x=>x.name!==String(name).replace(/^\./,"").toLowerCase()); if(before===customCommands.length) throw new Error("No existe ese comando."); await saveCustomCommands(); return {ok:true}; }
+});
 process.on("unhandledRejection", error => logger.error({ error }, "Unhandled rejection"));
 startBot().catch(error => {
   logger.error({ error }, "No se pudo iniciar BAYBOT");
