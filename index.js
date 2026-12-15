@@ -531,11 +531,41 @@ async function startBot() {
         }
         const custom = customCommands.find(item => item.name === command);
         if (custom) {
-          if (custom.action === "reply") await reply(custom.response || "¡Hola!");
-          else if (custom.action === "date") await reply(new Date().toLocaleDateString("es-AR", { dateStyle: "full" }));
-          else if (custom.action === "time") await reply(new Date().toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" }));
+          const extra = text.trim().split(/\\s+/).slice(1).join(" ");
+          const now = new Date();
+          const groupName = jid.endsWith("@g.us") ? (await sock.groupMetadata(jid).catch(() => null))?.subject || "este grupo" : "chat privado";
+          if (custom.action === "reply") {
+            const rendered = String(custom.response || "¡Hola!")
+              .replace(/\\{usuario\\}/gi, (msg.pushName || userJid.split("@")[0]))
+              .replace(/\\{grupo\\}/gi, groupName)
+              .replace(/\\{texto\\}/gi, extra)
+              .replace(/\\{fecha\\}/gi, now.toLocaleDateString("es-AR"))
+              .replace(/\\{hora\\}/gi, now.toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" }));
+            await reply(rendered);
+          } else if (custom.action === "date") await reply(now.toLocaleDateString("es-AR", { dateStyle: "full" }));
+          else if (custom.action === "time") await reply(now.toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" }));
           else if (custom.action === "random") await reply("🎲 " + Math.floor(Math.random() * 100));
-          else await reply("Este comando todavía no tiene una acción compatible.");
+          else if (custom.action === "dice") await reply("🎲 Salió: " + (1 + Math.floor(Math.random() * 6)));
+          else if (custom.action === "coin") await reply(Math.random() < 0.5 ? "🪙 Cara" : "🪙 Cruz");
+          else if (custom.action === "uppercase") await reply(extra ? extra.toLocaleUpperCase("es") : "Escribí un texto después del comando.");
+          else if (custom.action === "lowercase") await reply(extra ? extra.toLocaleLowerCase("es") : "Escribí un texto después del comando.");
+          else if (custom.action === "reverse") await reply(extra ? [...extra].reverse().join("") : "Escribí un texto después del comando.");
+          else if (custom.action === "count") await reply(extra ? "🔢 Caracteres: " + [...extra].length + " · Palabras: " + extra.trim().split(/\\s+/).length : "Escribí un texto después del comando.");
+          else if (custom.action === "choose") {
+            const choices = extra.split("|").map(v => v.trim()).filter(Boolean);
+            await reply(choices.length >= 2 ? "🎯 Elijo: " + choices[Math.floor(Math.random() * choices.length)] : "Separá al menos dos opciones con |.");
+          } else if (custom.action === "calculate") {
+            const match = extra.match(/^(-?\\d+(?:[.,]\\d+)?)\\s*([+*/-])\\s*(-?\\d+(?:[.,]\\d+)?)$/);
+            if (!match) await reply("Usá el comando con una cuenta, por ejemplo: .comando 12 + 4.");
+            else {
+              const a = Number(match[1].replace(",", ".")), b = Number(match[3].replace(",", "."));
+              const result = match[2] === "+" ? a+b : match[2] === "-" ? a-b : match[2] === "*" ? a*b : b === 0 ? null : a/b;
+              await reply(result === null ? "No se puede dividir por cero." : "🧮 Resultado: " + result);
+            }
+          } else if (custom.action === "groupinfo") {
+            if (!jid.endsWith("@g.us")) await reply("Este comando funciona dentro de un grupo.");
+            else { const meta = await sock.groupMetadata(jid); await reply("👥 " + meta.subject + "\\nMiembros: " + meta.participants.length); }
+          } else await reply("La acción guardada no es compatible todavía.");
           continue;
         }
         if (command === "mio") {
@@ -824,21 +854,30 @@ async function saveCustomCommands() {
   await writeFile(customCommandsFile, JSON.stringify(customCommands, null, 2), "utf8");
 }
 function buildCustomCommand({ name, description }) {
-  const safeName=String(name||"").replace(/^\./,"").toLowerCase();
+  const safeName=String(name||"").replace(/^\\./,"").toLowerCase();
   const text=String(description||"").trim();
   if (!/^[a-z0-9_]{2,18}$/.test(safeName)) throw new Error("Nombre inválido: usá de 2 a 18 letras, números o guion bajo.");
   if (text.length<8 || text.length>500) throw new Error("Explicá la función en 8 a 500 caracteres.");
   const reserved=["menu","help","ping","info","code","qr","clave","activar","admin","adminbyma","secret","anon","vip","view","view11","mio","s+a","sticker","ia","editia","addcmdia"];
   if (reserved.includes(safeName) || ECONOMY_COMMANDS.includes(safeName)) throw new Error("Ese nombre está reservado.");
-  const lower=text.toLowerCase();
+  const lower=text.toLocaleLowerCase("es");
   let action="reply", response="";
-  const responseMatch=text.match(/(?:responda|responder|diga|decir|conteste|env[ií]e|enviar)\s+["“]?(.+?)["”]?$/i);
-  if (/\b(fecha|día de hoy)\b/.test(lower)) action="date";
-  else if (/\bhora\b/.test(lower)) action="time";
-  else if (/\b(azar|aleatorio|random)\b/.test(lower)) action="random";
-  else if (responseMatch) response=responseMatch[1].trim().slice(0,500);
-  else if (/\b(saludo|bienvenida|bienvenido)\b/.test(lower)) response="¡Bienvenido/a al grupo! 👋";
-  else throw new Error("Por ahora puedo crear respuestas, saludos, fecha, hora o números aleatorios. Describí una de esas acciones.");
+  const responseMatch=text.match(/(?:responda|responder|diga|decir|conteste|env[ií]e|enviar|mande|mandar)\\s+(?:que\\s+)?(?:diga\\s+)?["“]?([\\s\\S]+?)["”]?$/i);
+  if (/\\b(fecha|día de hoy|qué día)\\b/.test(lower)) action="date";
+  else if (/\\b(hora|qué hora)\\b/.test(lower)) action="time";
+  else if (/\\b(azar|aleatorio|random|número al azar)\\b/.test(lower)) action="random";
+  else if (/\\b(dado|tirar un dado)\\b/.test(lower)) action="dice";
+  else if (/\\b(moneda|cara o cruz)\\b/.test(lower)) action="coin";
+  else if (/\\b(may[uú]scula|mayus|todo en may[uú]sculas)\\b/.test(lower)) action="uppercase";
+  else if (/\\b(min[uú]scula|minus|todo en min[uú]sculas)\\b/.test(lower)) action="lowercase";
+  else if (/\\b(invertir texto|al rev[eé]s|texto invertido)\\b/.test(lower)) action="reverse";
+  else if (/\\b(contar palabras|contar caracteres|cuente el texto)\\b/.test(lower)) action="count";
+  else if (/\\b(calculadora|calcular|resolver cuentas|operaciones matem[aá]ticas)\\b/.test(lower)) action="calculate";
+  else if (/\\b(elegir entre|elegir una opci[oó]n|seleccionar al azar)\\b/.test(lower)) action="choose";
+  else if (/\\b(informaci[oó]n del grupo|datos del grupo|miembros del grupo)\\b/.test(lower)) action="groupinfo";
+  else if (responseMatch) { response=responseMatch[1].trim().replace(/[.!?]$/,"").slice(0,500); action="reply"; }
+  else if (/\\b(saludo|bienvenida|bienvenido)\\b/.test(lower)) { response="¡Bienvenido/a al grupo! 👋"; action="reply"; }
+  else throw new Error("No pude traducir esa orden a una acción segura. Puedo crear respuestas con variables {usuario}, {grupo}, {texto}, {fecha}, {hora}; fecha, hora, azar, dado, moneda, mayúsculas, minúsculas, invertir texto, contar, calculadora, elegir opciones e información del grupo. No ejecuto código arbitrario ni acciones masivas.");
   return { name:safeName, description:text, action, response, enabled:true, createdAt:new Date().toISOString() };
 }
 async function pairSession(phone) {
