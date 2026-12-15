@@ -36,6 +36,9 @@ let accessState = { authorized: [], pending: {} };
 let sock;
 let botStarted = false;
 let isStopping = false;
+let primaryQrReady = false;
+let primaryAuthRegistered = false;
+let currentPairingCode = null;
 const pairingCodes = new Map();
 const customCommandsFile = join(dataDir, "custom-commands.json");
 let customCommands = [];
@@ -230,6 +233,9 @@ async function startBot() {
     }
   }
   const { state, saveCreds } = await useMultiFileAuthState(authDir);
+  primaryAuthRegistered = state.creds.registered === true;
+  primaryQrReady = false;
+  currentPairingCode = null;
   try {
     const saved = JSON.parse(await readFile(accessFile, "utf8"));
     accessState = { authorized: Array.isArray(saved.authorized) ? saved.authorized : [], pending: saved.pending && typeof saved.pending === "object" ? saved.pending : {} };
@@ -255,9 +261,9 @@ async function startBot() {
   await restoreChildSessions();
   sock.ev.on("creds.update", saveCreds);
   let pairingCodeRequested = false;
-  let currentPairingCode = null;
 
   sock.ev.on("connection.update", async ({ connection, lastDisconnect, qr }) => {
+    if (qr) primaryQrReady = true;
     if (qr && pairingNumber && !state.creds.registered && !pairingCodeRequested) {
       pairingCodeRequested = true;
       try {
@@ -848,6 +854,17 @@ async function pairSession(phone) {
   }
   throw new Error("WhatsApp no entregó un código a tiempo. Revisá el número y volvé a intentarlo.");
 }
+async function pairMainSession(phone) {
+  if (sock?.user) return { ok:true, connected:true, phone };
+  if (primaryAuthRegistered) throw new Error("La sesión principal todavía conserva credenciales. Primero debe reiniciarse de forma segura.");
+  const until=Date.now()+30000;
+  while(Date.now()<until && !primaryQrReady) await new Promise(resolve=>setTimeout(resolve,300));
+  if (!sock || !primaryQrReady) throw new Error("WhatsApp todavía no está listo para vincular. Volvé a intentar en unos segundos.");
+  if (currentPairingCode && pairingNumber === phone) return { ok:true, connected:false, phone, code:currentPairingCode };
+  const code=await sock.requestPairingCode(phone);
+  currentPairingCode=code;
+  return { ok:true, connected:false, phone, code };
+}
 async function stopBot() {
   if (!botStarted) return { ok:true, status:"already_stopped" };
   isStopping=true;
@@ -869,6 +886,7 @@ startControlApi({
   startBot:async()=>{ await startBot(); return apiStatus(); },
   stopBot,
   pairSession,
+  pairMainSession,
   listCommands:async()=>customCommands,
   createCommand:async body=>{ const item=buildCustomCommand(body); customCommands=customCommands.filter(x=>x.name!==item.name); customCommands.push(item); await saveCustomCommands(); return {ok:true,command:item}; },
   deleteCommand:async name=>{ const before=customCommands.length; customCommands=customCommands.filter(x=>x.name!==String(name).replace(/^\./,"").toLowerCase()); if(before===customCommands.length) throw new Error("No existe ese comando."); await saveCustomCommands(); return {ok:true}; }
