@@ -277,8 +277,25 @@ async function startBot() {
       const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
       primaryConnectionError = "La conexión con WhatsApp se cerró (código " + String(statusCode || "desconocido") + ").";
       logger.warn({ statusCode, shouldReconnect }, "Conexión cerrada");
-      if (shouldReconnect) { botStarted = false; setTimeout(() => startBot().catch(error => logger.error(error)), 3000); }
-      else logger.error("Sesión cerrada. Se requiere una nueva vinculación.");
+      if (shouldReconnect) {
+        botStarted = false;
+        setTimeout(() => startBot().catch(error => logger.error(error)), 3000);
+      } else {
+        logger.error("La sesión principal fue cerrada por WhatsApp. Se respaldarán solo sus credenciales para permitir una nueva vinculación.");
+        try {
+          const backupDir = join(dataDir, "wa_auth_logged_out_" + Date.now());
+          await cp(authDir, backupDir, { recursive: true });
+          await rm(authDir, { recursive: true, force: true });
+          primaryAuthRegistered = false;
+          primaryConnectionError = "WhatsApp cerró la sesión principal. Se guardó una copia de seguridad; ya podés pedir un nuevo código.";
+          botStarted = false;
+          sock = undefined;
+          setTimeout(() => startBot().catch(error => logger.error(error)), 1200);
+        } catch (resetError) {
+          primaryConnectionError = "WhatsApp cerró la sesión y no pude preparar una nueva vinculación: " + String(resetError?.message || resetError);
+          logger.error({ error: primaryConnectionError }, "No se pudo respaldar la sesión principal");
+        }
+      }
     }
   });
 
