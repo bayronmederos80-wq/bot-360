@@ -8,6 +8,7 @@ on:
       - 'index.js'
       - 'control-api.js'
       - 'session-worker.js'
+      - 'economy.js'
       - 'package.json'
       - '.github/workflows/build-baybot-apk.yml'
 permissions:
