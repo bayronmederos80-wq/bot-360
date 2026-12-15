@@ -1,7 +1,7 @@
 {
-  "name": "bot-360",
+  "name": "baybot",
   "version": "1.0.0",
-  "description": "BAYRON BOT de WhatsApp con comandos, stickers y stickers con sonido",
+  "description": "BAYBOT de WhatsApp con sesiones independientes, comandos y herramientas multimedia",
   "type": "module",
   "main": "index.js",
   "scripts": {
