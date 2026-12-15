@@ -261,7 +261,7 @@ async function startBot() {
       console.log("\nEscanea el QR desde WhatsApp > Dispositivos vinculados:\n");
       qrcode.generate(qr, { small: true });
     }
-    if (connection === "open") { currentPairingCode = null; logger.info("BAYRON BOT conectado correctamente"); }
+    if (connection === "open") { currentPairingCode = null; logger.info("BAYBOT conectado correctamente"); }
     if (connection === "close") {
       const statusCode = lastDisconnect?.error?.output?.statusCode;
       const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
@@ -421,7 +421,7 @@ async function startBot() {
             await sock.sendMessage(selfJid, {
               image: buffer,
               mimetype: image.mimetype || "image/jpeg",
-              caption: "📥 Imagen guardada mediante BAYRON BOT · VIP"
+              caption: "📥 Imagen guardada mediante BAYBOT · VIP"
             });
             await reply("· vip activado");
           } catch (error) {
@@ -492,7 +492,7 @@ async function startBot() {
           }
           const match = input.match(/^([+\d][\d\s-]{6,18})\s*\|\s*([\s\S]{1,1500})$/);
           if (!match) {
-            await reply("Usá: .anon NUMERO | mensaje\nEjemplo: .anon 54911XXXXXXXX | Hola, te escribo desde BAYRON BOT 360.");
+            await reply("Usá: .anon NUMERO | mensaje\nEjemplo: .anon 54911XXXXXXXX | Hola, te escribo desde BAYBOT.");
             continue;
           }
           const targetNumber = match[1].replace(/\D/g, "");
@@ -501,12 +501,12 @@ async function startBot() {
             await reply("⚠️ Número inválido o destino no permitido.");
             continue;
           }
-          await sock.sendMessage(targetNumber + "@s.whatsapp.net", { text: "📨 *Mensaje enviado mediante BAYRON BOT 360*\n\n" + outgoing });
-          await reply("✅ Mensaje enviado desde el número de BAYRON BOT 360. El destinatario verá al bot como remitente.");
+          await sock.sendMessage(targetNumber + "@s.whatsapp.net", { text: "📨 *Mensaje enviado mediante BAYBOT*\n\n" + outgoing });
+          await reply("✅ Mensaje enviado desde el número de BAYBOT. El destinatario verá al bot como remitente.");
           continue;
         }
         if (!isAuthorized && !["code", "activar", "menu", "help", "ayuda"].includes(command)) {
-          await reply("🔐 Para usar BAYRON BOT primero escribí .code y después .activar seguido del código de 8 dígitos. También podés pedirle a alguien con acceso que te comparta un código.");
+          await reply("🔐 Para usar BAYBOT primero escribí .code y después .activar seguido del código de 8 dígitos. También podés pedirle a alguien con acceso que te comparta un código.");
           continue;
         }
         if (command === "mio") {
@@ -533,7 +533,7 @@ async function startBot() {
         }
 
         const menu = [
-          "╔═══ 🤖 *BAYRON BOT* ═══╗",
+          "╔═══ 🤖 *BAYBOT* ═══╗",
           "║ ✨ ¡Hola! Estos son mis comandos",
           "╚══════════════════╝",
           "",
@@ -572,10 +572,10 @@ async function startBot() {
         if (command === "menu" || command === "help") {
           try {
             const introVideo = await createMenuIntroVideo();
-            await sock.sendMessage(jid, { video: introVideo, mimetype: "video/mp4", gifPlayback: true, caption: "🚀 BAYRON BOT 360 · INICIANDO" }, { quoted: msg });
+            await sock.sendMessage(jid, { video: introVideo, mimetype: "video/mp4", gifPlayback: true, caption: "🚀 BAYBOT · INICIANDO" }, { quoted: msg });
           } catch (animationError) {
             logger.warn({ error: animationError?.message || String(animationError) }, "No se pudo generar el video de inicio; se usa animación de texto");
-            await reply("╔══════════════════════╗\n║      BAYRON BOT      ║\n╚══════════════════════╝\n◉ INICIANDO SISTEMA...");
+            await reply("╔══════════════════════╗\n║      BAYBOT      ║\n╚══════════════════════╝\n◉ INICIANDO SISTEMA...");
           }
           await reply(menu);
         } else if (command === "ayuda") {
@@ -594,9 +594,9 @@ async function startBot() {
           };
           await reply(help[(args[0] || "").toLowerCase()] || "Usá .menu para ver los comandos disponibles.");
         } else if (command === "ping") {
-          await reply("🏓 Pong! BAYRON BOT está activo.");
+          await reply("🏓 Pong! BAYBOT está activo.");
         } else if (command === "info") {
-          await reply("🤖 BAYRON BOT\nVersión 1.1.0\n⚡ En línea y listo.");
+          await reply("🤖 BAYBOT\nVersión 1.1.0\n⚡ En línea y listo.");
         } else if (command === "hora") {
           await reply("🕒 Hora del servidor: " + new Date().toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" }));
         } else if (command === "fecha") {
@@ -653,7 +653,7 @@ async function startBot() {
           await reply("🌐 La traducción automática todavía no está conectada. Pegá el texto y el idioma cuando activemos esa función.");
         } else if (command === "perfil" || command === "avatar") {
           const who = msg.key.participant || jid;
-          await reply("👤 Usuario: " + who.split("@")[0] + "\nBAYRON BOT no tiene acceso al avatar en este momento.");
+          await reply("👤 Usuario: " + who.split("@")[0] + "\nBAYBOT no tiene acceso al avatar en este momento.");
         } else if (command === "grupo") {
           const metadata = jid.endsWith("@g.us") ? await sock.groupMetadata(jid) : null;
           await reply(metadata ? "👥 " + metadata.subject + "\nMiembros: " + metadata.participants.length : "Este comando funciona dentro de un grupo.");
@@ -722,7 +722,7 @@ async function startBot() {
             key: { remoteJid: jid, id: context.stanzaId, participant: context.participant, fromMe: false },
             message: context.quotedMessage
           };
-          await reply("🎞️ BAYRON BOT está preparando tu sticker con sonido...");
+          await reply("🎞️ BAYBOT está preparando tu sticker con sonido...");
           const videoBuffer = await downloadMediaMessage(source, "buffer", {}, { logger, reuploadRequest: sock.updateMediaMessage });
           if (!Buffer.isBuffer(videoBuffer) || videoBuffer.length > 64 * 1024 * 1024) {
             await reply("⚠️ El video está vacío o supera el límite de 64 MB.");
@@ -734,7 +734,7 @@ async function startBot() {
 
         } else if (command === "code") {
           if (jid.endsWith("@g.us")) {
-            await sock.sendMessage(userJid, { text: "🔐 Para generar tu código, escribime .code en un chat privado con BAYRON BOT." });
+            await sock.sendMessage(userJid, { text: "🔐 Para generar tu código, escribime .code en un chat privado con BAYBOT." });
             continue;
           }
           // Prefer the real phone-number JID supplied by WhatsApp; @lid is NOT a phone number.
@@ -762,21 +762,21 @@ async function startBot() {
           } else if (accessState.authorized.includes(userJid)) {
             delete accessState.pending[code];
             await saveAccess();
-            await reply("✅ Ya tenés acceso a BAYRON BOT.");
+            await reply("✅ Ya tenés acceso a BAYBOT.");
           } else {
             accessState.authorized.push(userJid);
             delete accessState.pending[code];
             await saveAccess();
-            await reply("✅ *¡Acceso activado!*\nYa podés usar los comandos de BAYRON BOT. Escribí .menu para verlos.");
+            await reply("✅ *¡Acceso activado!*\nYa podés usar los comandos de BAYBOT. Escribí .menu para verlos.");
           }
         } else if (command === "qr") {
-          await reply(sock.user ? "✅ BAYRON BOT está vinculado y en línea." : "⏳ BAYRON BOT todavía no figura conectado.");
+          await reply(sock.user ? "✅ BAYBOT está vinculado y en línea." : "⏳ BAYBOT todavía no figura conectado.");
         } else if (command === "adminbyma") {
           if (!adminUnlocked) {
             await reply("⛔ Comando exclusivo del administrador. Desbloqueá primero con .clave.");
             continue;
           }
-          await reply("👑 ADMIN BAYRON BOT\n.ping — estado\n.info — información\n.menu — comandos disponibles\n.code — generar código de acceso de 8 dígitos");
+          await reply("👑 ADMIN BAYBOT\n.ping — estado\n.info — información\n.menu — comandos disponibles\n.code — generar código de acceso de 8 dígitos");
         }
 
       } catch (error) {
@@ -789,6 +789,6 @@ async function startBot() {
 
 process.on("unhandledRejection", error => logger.error({ error }, "Unhandled rejection"));
 startBot().catch(error => {
-  logger.error({ error }, "No se pudo iniciar BAYRON BOT");
+  logger.error({ error }, "No se pudo iniciar BAYBOT");
   process.exit(1);
 });
