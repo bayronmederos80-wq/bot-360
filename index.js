@@ -457,15 +457,6 @@ async function startBot() {
           continue;
         }
 
-        const custom = customCommands.find(item => item.name === command);
-        if (custom) {
-          if (custom.action === "reply") await reply(custom.response || "¡Hola!");
-          else if (custom.action === "date") await reply(new Date().toLocaleDateString("es-AR", { dateStyle: "full" }));
-          else if (custom.action === "time") await reply(new Date().toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" }));
-          else if (custom.action === "random") await reply("🎲 " + Math.floor(Math.random() * 100));
-          else await reply("Este comando todavía no tiene una acción compatible.");
-          continue;
-        }
         const normalizedUserJid = normalizeAdminJid(userJid);
         const adminUnlocked = adminAuthorized.some(savedJid => normalizeAdminJid(savedJid) === normalizedUserJid);
         if (command === "clave") {
@@ -532,6 +523,15 @@ async function startBot() {
           await reply("🔐 Para usar BAYBOT primero escribí .code y después .activar seguido del código de 8 dígitos. También podés pedirle a alguien con acceso que te comparta un código.");
           continue;
         }
+        const custom = customCommands.find(item => item.name === command);
+        if (custom) {
+          if (custom.action === "reply") await reply(custom.response || "¡Hola!");
+          else if (custom.action === "date") await reply(new Date().toLocaleDateString("es-AR", { dateStyle: "full" }));
+          else if (custom.action === "time") await reply(new Date().toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" }));
+          else if (custom.action === "random") await reply("🎲 " + Math.floor(Math.random() * 100));
+          else await reply("Este comando todavía no tiene una acción compatible.");
+          continue;
+        }
         if (command === "mio") {
           const currentMessage = unwrapMessage(msg.message);
           const context = currentMessage.extendedTextMessage?.contextInfo
@@ -589,6 +589,9 @@ async function startBot() {
           "",
           "👑 *ADMIN*",
           ".adminbyma · .qr",
+          "",
+          "🧩 *MIS COMANDOS*",
+          ...customCommands.map(item => "." + item.name + " · " + item.description),
           "",
           "💡 Escribí .ayuda COMANDO para ver detalles"
         ].join("\n");
