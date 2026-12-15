@@ -36,6 +36,8 @@ let sock;
 let botStarted = false;
 let isStopping = false;
 let primaryQrReady = false;
+let primaryConnectionState = "stopped";
+let primaryConnectionError = "";
 let primaryAuthRegistered = false;
 let primaryPairingInFlight = false;
 let currentPairingCode = null;
@@ -235,6 +237,8 @@ async function startBot() {
   const { state, saveCreds } = await useMultiFileAuthState(authDir);
   primaryAuthRegistered = state.creds.registered === true;
   primaryQrReady = false;
+  primaryConnectionState = "connecting";
+  primaryConnectionError = "";
   currentPairingCode = null;
   try {
     const saved = JSON.parse(await readFile(accessFile, "utf8"));
@@ -261,14 +265,17 @@ async function startBot() {
   await restoreChildSessions();
   sock.ev.on("creds.update", saveCreds);
   sock.ev.on("connection.update", async ({ connection, lastDisconnect, qr }) => {
-    if (qr) primaryQrReady = true;
-    if (connection === "open") { primaryQrReady = false; currentPairingCode = null; logger.info("BAYBOT conectado correctamente"); }
+    if (qr) { primaryQrReady = true; primaryConnectionState = "pairing_ready"; primaryConnectionError = ""; logger.info("WhatsApp está listo para solicitar el código de vinculación."); }
+    if (connection === "connecting") primaryConnectionState = "connecting";
+    if (connection === "open") { primaryQrReady = false; primaryConnectionState = "connected"; primaryConnectionError = ""; currentPairingCode = null; logger.info("BAYBOT conectado correctamente"); }
     if (connection === "close") {
       primaryQrReady = false;
+      primaryConnectionState = "closed";
       currentPairingCode = null;
       if (isStopping) { botStarted = false; sock = undefined; return; }
       const statusCode = lastDisconnect?.error?.output?.statusCode;
       const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
+      primaryConnectionError = "La conexión con WhatsApp se cerró (código " + String(statusCode || "desconocido") + ").";
       logger.warn({ statusCode, shouldReconnect }, "Conexión cerrada");
       if (shouldReconnect) { botStarted = false; setTimeout(() => startBot().catch(error => logger.error(error)), 3000); }
       else logger.error("Sesión cerrada. Se requiere una nueva vinculación.");
@@ -878,19 +885,33 @@ async function pairSession(phone) {
   throw new Error("WhatsApp no entregó un código a tiempo. Revisá el número y volvé a intentarlo.");
 }
 async function pairMainSession(phone) {
+  phone = String(phone || "").replace(/\\D/g, "");
+  if (!/^\\d{8,15}$/.test(phone)) throw new Error("Número inválido. Incluí el código de país, solo números.");
   if (sock?.user && primaryAuthRegistered) return { ok:true, connected:true, phone };
-  if (primaryAuthRegistered) throw new Error("La sesión principal conserva credenciales. No se puede pedir otro código hasta cerrar esa sesión desde WhatsApp.");
   if (primaryPairingInFlight) throw new Error("Ya estoy preparando un código. Esperá unos segundos y revisá el panel.");
   primaryPairingInFlight = true;
   try {
-    const until = Date.now() + 30000;
-    while (Date.now() < until && (!sock || !primaryQrReady)) await new Promise(resolve => setTimeout(resolve, 300));
-    if (!sock || !primaryQrReady) throw new Error("WhatsApp todavía no está listo para vincular. Esperá unos segundos y volvé a pulsar Vincular.");
-    await new Promise(resolve => setTimeout(resolve, 1200));
+    if (!botStarted || !sock) await startBot();
+    if (primaryAuthRegistered) {
+      const connectedUntil = Date.now() + 15000;
+      while (Date.now() < connectedUntil && !sock?.user && botStarted) await new Promise(resolve => setTimeout(resolve, 300));
+      if (sock?.user) return { ok:true, connected:true, phone };
+      throw new Error("La sesión principal ya tiene una cuenta vinculada. Para cambiarla, cerrá primero esa sesión desde WhatsApp → Dispositivos vinculados y luego reiniciá BAYBOT.");
+    }
+    const until = Date.now() + 45000;
+    while (Date.now() < until && botStarted && !primaryQrReady && !primaryConnectionError) {
+      await new Promise(resolve => setTimeout(resolve, 300));
+    }
+    if (!sock || !botStarted) throw new Error(primaryConnectionError || "El motor de WhatsApp no está iniciado. Tocá INICIAR y volvé a intentar.");
+    if (!primaryQrReady) throw new Error(primaryConnectionError || "WhatsApp no entregó la señal de vinculación en 45 segundos. Revisá los logs de Railway; no hace falta borrar las sesiones.");
     const code = await sock.requestPairingCode(phone);
+    if (!code || !/^\\d{8}$/.test(String(code).replace(/\\s/g, ""))) throw new Error("WhatsApp respondió sin un código válido. Esperá unos segundos y volvé a intentar.");
     currentPairingCode = code;
-    logger.info("Se generó un nuevo código de vinculación solicitado desde el panel.");
+    logger.info({ state: primaryConnectionState }, "Código de vinculación oficial generado desde el panel.");
     return { ok:true, connected:false, phone, code };
+  } catch (error) {
+    logger.error({ error: error?.message || String(error), state: primaryConnectionState }, "No se pudo generar el código de vinculación");
+    throw error;
   } finally {
     primaryPairingInFlight = false;
   }
@@ -905,7 +926,7 @@ async function stopBot() {
   return { ok:true, status:"stopped" };
 }
 function apiStatus() {
-  return { ok:true, name:"BAYBOT", mainBot:botStarted ? (sock?.user ? "connected" : "connecting") : "stopped",
+  return { ok:true, name:"BAYBOT", mainBot:botStarted ? (sock?.user ? "connected" : "connecting") : "stopped", whatsappState:primaryConnectionState, pairingReady:primaryQrReady, whatsappError:primaryConnectionError || null,
     whatsapp: sock?.user ? { id:String(sock.user.id||"").split(":")[0] } : null,
     independentSessions:[...childSessions.entries()].map(([phone,entry])=>({ phone,connected:entry.connected })),
     customCommands:customCommands.length };
