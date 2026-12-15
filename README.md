@@ -1,15 +1,29 @@
-# BOT-360
+# BAYBOT
 
-Bot de WhatsApp basado en Baileys. Incluye comandos, stickers normales y stickers con sonido mediante un formato no oficial.
+BAYBOT es la evolución del proyecto BOT 360: un bot de WhatsApp basado en Baileys, con comandos, economía de juego, herramientas multimedia y sesiones independientes.
 
-## Comandos
-- .menu, .ping, .info
-- .sticker: responde a una imagen para convertirla en sticker WebP.
-- .s+a: informa sobre stickers con sonido. El formato combinado no tiene una API pública estable en Baileys, así que no se simula el envío.
-- .code y .qr: muestran el estado de vinculación. La primera vinculación se inicia al arrancar el servicio: configura PAIRING_NUMBER y revisa los logs privados de Railway para obtener el código de ocho dígitos. Sin ese número, se mostrará un QR.
-- .adminbyma: menú privado para los números indicados en ADMIN_NUMBERS.
+## Estado del proyecto
 
-## Configuración
-En Railway configura ADMIN_NUMBERS con el número administrador en formato internacional, solo dígitos. Para vincular por código, configura PAIRING_NUMBER con el número que vas a vincular.
+- Motor de WhatsApp existente conservado.
+- Identidad y mensajes visibles migrados a BAYBOT.
+- Rama de trabajo: `baybot-migration`.
+- La rama principal no se modifica durante esta migración.
 
-Railway debe ejecutar npm start. Monta un volumen persistente en /app/auth_info para conservar la sesión. No compartas los logs ni la carpeta auth_info: contienen información privada de acceso.
+## Próximas etapas
+
+1. Panel web de administración adaptable a Android.
+2. Aplicación Android instalable (APK) para iniciar/detener y administrar el bot.
+3. API segura para vinculación y estado de sesiones.
+4. Constructor de comandos asistido por IA: describe el comportamiento, revisa el comando generado y actívalo.
+5. Pruebas de compatibilidad y despliegue.
+
+## Desarrollo
+
+Requiere Node.js 20 o superior.
+
+```bash
+npm install
+npm start
+```
+
+Configura las variables de entorno según `.env.example`. No publiques credenciales, códigos de vinculación ni archivos de sesión.
