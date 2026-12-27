@@ -606,7 +606,7 @@ async function startBot() {
           "",
           "⚡ *BÁSICOS*",
           ".menu · .ping · .info · .hora · .fecha",
-          ".perfil · .avatar · .grupo · .link",
+          ".perfil · .avatar · .grupo · .link · .kill @usuario",
           "",
           "🎮 *DIVERSIÓN*",
           ".dado · .moneda · .8ball · .elegir",
@@ -621,7 +621,7 @@ async function startBot() {
           ".calculadora · .qrtexto · .traducir",
           "",
           "🎨 *MULTIMEDIA*",
-          ".sticker · .s+a · .VIP · .play canción · .mio",
+          ".sticker · .s+a · .ytaudio · .VIP · .play canción · .mio",
           "",
           "🧠 *INTELIGENCIA ARTIFICIAL*",
           "En tu sesión independiente: .IA · .EDITIA · .addcmdia",
@@ -660,7 +660,9 @@ async function startBot() {
             brat2: "Crea un sticker estilo Brat con fondo blanco: .brat2 texto.",
             code: "Prepara una sesión independiente y genera un código real de vinculación de WhatsApp.",
             activar: "Activa el acceso con un código de 8 dígitos: .activar 12345678.",
-            qr: "Muestra el estado general de vinculación, nunca un QR privado."
+            qr: "Muestra el estado general de vinculación, nunca un QR privado.",
+            kill: "Expulsa a una persona mencionada del grupo. Requiere que quien lo use y el bot sean administradores.",
+            ytaudio: "Reenvía un audio adjunto o citado que tengas derecho a compartir."
           };
           await reply(help[(args[0] || "").toLowerCase()] || "Usá .menu para ver los comandos disponibles.");
         } else if (command === "ping") {
@@ -727,6 +729,21 @@ async function startBot() {
         } else if (command === "grupo") {
           const metadata = jid.endsWith("@g.us") ? await sock.groupMetadata(jid) : null;
           await reply(metadata ? "👥 " + metadata.subject + "\nMiembros: " + metadata.participants.length : "Este comando funciona dentro de un grupo.");
+        } else if (command === "kill") {
+          if (!jid.endsWith("@g.us")) { await reply("⚠️ .kill solo funciona dentro de un grupo."); continue; }
+          const context = unwrapMessage(msg.message).extendedTextMessage?.contextInfo;
+          const target = context?.mentionedJid?.[0] || context?.participant || "";
+          if (!target) { await reply("Usá .kill mencionando a la persona: .kill @usuario"); continue; }
+          const metadata = await sock.groupMetadata(jid);
+          const sender = metadata.participants.find(p => p.id === userJid || p.id === msg.key.participant);
+          const botNumber = sock.user?.id?.split(":")[0] || "";
+          const botParticipant = metadata.participants.find(p => p.id.split(":")[0] === botNumber);
+          if (!sender?.admin && !sender?.isSuperAdmin && !isAdmin(userJid)) { await reply("⛔ Solo un administrador del grupo puede usar .kill."); continue; }
+          if (!botParticipant?.admin && !botParticipant?.isSuperAdmin) { await reply("⚠️ Primero haceme administrador del grupo."); continue; }
+          const normalizedTarget = target.includes("@") ? target : target + "@s.whatsapp.net";
+          if (normalizedTarget.split("@")[0].split(":")[0] === botNumber) { await reply("No puedo expulsarme a mí mismo."); continue; }
+          await sock.groupParticipantsUpdate(jid, [normalizedTarget], "remove");
+          await reply("✅ Se procesó la solicitud de expulsión para @" + normalizedTarget.split("@")[0] + ".");
         } else if (command === "link") {
           if (!jid.endsWith("@g.us")) await reply("Este comando funciona dentro de un grupo.");
           else {
@@ -738,6 +755,15 @@ async function startBot() {
               await reply("🔗 Enlace del grupo: https://chat.whatsapp.com/" + code);
             }
           }
+        } else if (command === "ytaudio") {
+          const baseMessage = unwrapMessage(msg.message);
+          const context = baseMessage.extendedTextMessage?.contextInfo;
+          const quoted = context?.quotedMessage ? unwrapMessage(context.quotedMessage) : null;
+          const audioMessage = baseMessage.audioMessage || quoted?.audioMessage;
+          if (!audioMessage) { await reply("🎵 .ytaudio reenvía un audio adjunto o citado que tengas derecho a compartir. No descarga música protegida desde YouTube."); continue; }
+          const source = baseMessage.audioMessage ? msg : { key: { remoteJid: jid, id: context.stanzaId, participant: context.participant, fromMe: !!context.fromMe }, message: context.quotedMessage };
+          const audioBuffer = await downloadMediaMessage(source, "buffer", {}, { logger, reuploadRequest: sock.updateMediaMessage });
+          await sock.sendMessage(jid, { audio: audioBuffer, mimetype: audioMessage.mimetype || "audio/mpeg", ptt: false, fileName: audioMessage.fileName || "audio" }, { quoted: msg });
         } else if (command === "play") {
           if (!input) {
             await reply("🎵 Usá .play nombre de la canción o artista.");
