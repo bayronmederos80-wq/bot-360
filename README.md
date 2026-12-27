@@ -1,15 +1,19 @@
 # BOT-360
 
-Bot de WhatsApp basado en Baileys. Incluye comandos, stickers normales y stickers con sonido mediante un formato no oficial.
+Bot de WhatsApp basado en Baileys. Incluye vinculación por código, comandos de grupo y stickers.
 
-## Comandos
-- .menu, .ping, .info
-- .sticker: responde a una imagen para convertirla en sticker WebP.
-- .s+a: informa sobre stickers con sonido. El formato combinado no tiene una API pública estable en Baileys, así que no se simula el envío.
-- .code y .qr: muestran el estado de vinculación. La primera vinculación se inicia al arrancar el servicio: configura PAIRING_NUMBER y revisa los logs privados de Railway para obtener el código de ocho dígitos. Sin ese número, se mostrará un QR.
-- .adminbyma: menú privado para los números indicados en ADMIN_NUMBERS.
+## Comandos principales
+
+- `.menu`: muestra el menú.
+- `.code`: prepara una sesión independiente y envía un código real de vinculación. Usalo solo con tu propio número de WhatsApp; no compartas el código.
+- `.s+a`: respondé a un video o enviá uno con el comando para crear un sticker animado con sonido (primeros 5 segundos).
+- `.kill @usuario`: expulsa a la persona mencionada del grupo. Solo funciona si quien ejecuta el comando es administrador y el bot también tiene permisos de administrador.
+- `.ytaudio`: reenvía como audio un archivo de audio adjunto o citado que tengas derecho a compartir. No descarga canciones protegidas desde YouTube.
+- `.play nombre`: busca una canción/video y devuelve información y enlace; no descarga audio.
+- `.sticker`: respondé a una imagen para convertirla en sticker.
 
 ## Configuración
-En Railway configura ADMIN_NUMBERS con el número administrador en formato internacional, solo dígitos. Para vincular por código, configura PAIRING_NUMBER con el número que vas a vincular.
 
-Railway debe ejecutar npm start. Monta un volumen persistente en /app/auth_info para conservar la sesión. No compartas los logs ni la carpeta auth_info: contienen información privada de acceso.
+En Railway ejecutá `npm start` y configurá `ADMIN_NUMBERS` con el número administrador en formato internacional, solo dígitos. Para la vinculación inicial por código, configurá `PAIRING_NUMBER` con el número de tu propia cuenta.
+
+Montá un volumen persistente en `/data` para conservar las credenciales y datos. No compartas los logs ni las carpetas de sesión: contienen información privada de acceso.
